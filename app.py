@@ -21,11 +21,23 @@ DRUM_ORDER = [
     "Huni 1", "Huni 2", "Huni 3", "Huni 4", "Huni 5"
 ]
 
+HARI_INDO = {
+    0: "Senin", 1: "Selasa", 2: "Rabu", 3: "Kamis",
+    4: "Jumat", 5: "Sabtu", 6: "Minggu"
+}
+
 BULAN_INDO = {
     1: "Januari", 2: "Februari", 3: "Maret", 4: "April",
     5: "Mei", 6: "Juni", 7: "Juli", 8: "Agustus",
     9: "September", 10: "Oktober", 11: "November", 12: "Desember"
 }
+
+def format_tgl_indo(dt, multiline=False):
+    hari = HARI_INDO[dt.weekday()]
+    tgl = f"{dt.day} {BULAN_INDO[dt.month]} {dt.year}"
+    if multiline:
+        return f"<span style='font-size:11px; color:#93c5fd;'>{hari}</span><br>{tgl}"
+    return f"{hari}, {tgl}"
 
 PALETTE_PO = [
     ("#DBEAFE", "#1E3A8A"), ("#FEF3C7", "#78350F"), ("#DCFCE7", "#14532D"),
@@ -35,9 +47,6 @@ PALETTE_PO = [
     ("#FEF9C3", "#713F12"), ("#E2E8F0", "#0F172A"), ("#D1FAE5", "#064E3B"),
     ("#FFE4E6", "#881337")
 ]
-
-def format_tgl_indo(dt):
-    return f"{dt.day} {BULAN_INDO[dt.month]} {dt.year}"
 
 def parse_indo_number(val):
     if pd.isna(val):
@@ -272,7 +281,6 @@ if not df_drum_src.empty:
     df_drum_src['_orig_idx'] = range(len(df_drum_src))
     df_drum_src = df_drum_src.sort_values(['Tanggal Retanning', '_orig_idx'], ascending=[True, True])
 
-    # Tetapkan warna berbeda secara berurutan untuk setiap PO yang berbeda
     po_color_map = {}
     for po_val in df_drum_src['PO'].fillna('-').astype(str):
         if po_val not in po_color_map:
@@ -360,6 +368,7 @@ if not df_drum_src.empty:
             z-index: 2;
             min-width: 155px;
             white-space: nowrap;
+            line-height: 1.3;
         }
         .gantt-table thead th.sticky-col {
             left: 0;
@@ -395,7 +404,7 @@ if not df_drum_src.empty:
 
         header_cells = '<th class="sticky-col">Drum</th>'
         for d in date_cols:
-            header_cells += f"<th>{format_tgl_indo(d)}</th>"
+            header_cells += f"<th>{format_tgl_indo(d, multiline=True)}</th>"
 
         body_rows = ""
         for drum in DRUM_ORDER:
