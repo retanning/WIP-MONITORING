@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 from urllib.parse import quote
+import re
 
 # --- KONFIGURASI HALAMAN ---
 st.set_page_config(page_title="Dashboard WIP Retanning", layout="wide")
@@ -10,45 +11,79 @@ st.title("📊 Dashboard Inventory Control - WIP Retanning")
 # --- KONEKSI LANGSUNG KE GOOGLE SHEETS ---
 SHEET_ID = "1vdi-eF27WHpqUUTIJOvShgQAEPssuAG87pCaOnnQ31Y"
 SHEET_NAME = "WIP"
-# Parameter &headers=1 memaksa Google hanya membaca baris pertama sebagai judul kolom
 url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&sheet={quote(SHEET_NAME)}&headers=1"
+
+def parse_indo_number(val):
+    if pd.isna(val):
+        return 0.0
+    if isinstance(val, (int, float)):
+        return float(val)
+    s = str(val).strip()
+    if not s or s.lower() in ['nan', 'none', '-']:
+        return 0.0
+    # Format Indonesia: 1.234.567,89 -> hapus titik ribuan, ubah koma jadi titik desimal
+    if ',' in s and '.' in s:
+        if s.rfind(',') > s.rfind('.'):
+            s = s.replace('.', '').replace(',', '.')
+        else:
+            s = s.replace(',', '')
+    elif '.' in s:
+        parts = s.split('.')
+        # Jika setelah titik ada 3 digit (misal 1.710 atau 3.566), itu pemisah ribuan
+        if len(parts[-1]) == 3 and all(p.isdigit() for p in parts):
+            s = s.replace('.', '')
+    elif ',' in s:
+        s = s.replace(',', '.')
+    s = re.sub(r'[^\d.-]', '', s)
+    try:
+        return float(s) if s else 0.0
+    except ValueError:
+        return 0.0
+
+def parse_indo_date(series):
+    s = series.astype(str).str.strip()
+    # Ubah singkatan bulan Indonesia ke Inggris agar terbaca otomatis
+    bulan_map = {
+        r'\bMei\b': 'May', r'\bAgu\b': 'Aug', r'\bAgs\b': 'Aug',
+        r'\bOkt\b': 'Oct', r'\bDes\b': 'Dec', r'\bJan\b': 'Jan',
+        r'\bFeb\b': 'Feb', r'\bMar\b': 'Mar', r'\bApr\b': 'Apr',
+        r'\bJun\b': 'Jun', r'\bJul\b': 'Jul', r'\bSep\b': 'Sep'
+    }
+    for indo, eng in bulan_map.items():
+        s = s.str.replace(indo, eng, regex=True, case=False)
+    return pd.to_datetime(s, dayfirst=True, errors='coerce')
 
 @st.cache_data(ttl=60)
 def load_data():
-    df = pd.read_csv(url)
+    df = pd.read_csv(url, dtype=str)  # Baca sebagai teks dulu agar titik ribuan tidak rusak
     
-    # Cek jika file masih berstatus Restricted (Google mengirim halaman login HTML)
     if any("<!DOCTYPE html>" in str(col) or "<html" in str(col) for col in df.columns):
         return None
         
     df.columns = df.columns.str.strip()
     
-    # Hapus baris ringkasan/total di baris paling atas (yang kolom WIP & Article-nya kosong)
+    # Hapus baris total di baris paling atas (yang kolom WIP & Article-nya kosong)
     df = df[df['WIP'].notna() | df['Article'].notna()].copy()
     
-    # Bersihkan tipe data angka
+    # Bersihkan angka dengan format Indonesia
     for col in ['Lembar', 'Sqft', 'LD Stock']:
         if col in df.columns:
-            df[col] = (
-                df[col].astype(str)
-                .str.replace(',', '', regex=False)
-                .str.strip()
-            )
-            df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0)
+            df[col] = df[col].apply(parse_indo_number)
             
-    # Bersihkan tipe data tanggal (Kolom Z sampai AD)
+    # Bersihkan tanggal proses (Kolom Z sampai AD)
     date_cols = [
         'Tanggal Retanning', 'Tanggal Bongkar Retanning',
         'Tanggal Pilling Retanning', 'Tanggal Hanging', 'Tanggal Bongkar Hanging'
     ]
     for col in date_cols:
         if col in df.columns:
-            df[col] = pd.to_datetime(df[col], errors='coerce')
+            df[col] = parse_indo_date(df[col])
             
-    # Ambil tahun dari kolom TAHUN PO
+    # Ambil 4 digit tahun (misal 2025, 2026) langsung dari kolom TAHUN PO
     if 'TAHUN PO' in df.columns:
-        df['Tahun'] = pd.to_datetime(df['TAHUN PO'], errors='coerce').dt.year.fillna(0).astype(int).astype(str)
-        df['Tahun'] = df['Tahun'].replace('0', 'Lainnya')
+        df['Tahun'] = df['TAHUN PO'].astype(str).str.extract(r'(20\d{2})')[0].fillna('Lainnya')
+    else:
+        df['Tahun'] = 'Semua'
         
     return df
 
@@ -59,7 +94,7 @@ except Exception as e:
     st.stop()
 
 if df is None or df.empty:
-    st.warning("⚠️ Data belum terbaca. Pastikan di Google Sheets kamu sudah klik **Share** → ubah akses menjadi **Anyone with the link (Viewer)**, lalu refresh halaman ini.")
+    st.warning("⚠️ Data belum terbaca. Pastikan akses Google Sheets sudah diatur ke **Anyone with the link (Viewer)**.")
     st.stop()
 
 # ==========================================
