@@ -67,17 +67,39 @@ def parse_indo_number(val):
     except ValueError:
         return 0.0
 
-def parse_indo_date(series):
-    s = series.astype(str).str.strip()
+def parse_indo_date(series, default_year=2026):
     bulan_map = {
         r'\bMei\b': 'May', r'\bAgu\b': 'Aug', r'\bAgs\b': 'Aug',
         r'\bOkt\b': 'Oct', r'\bDes\b': 'Dec', r'\bJan\b': 'Jan',
         r'\bFeb\b': 'Feb', r'\bMar\b': 'Mar', r'\bApr\b': 'Apr',
         r'\bJun\b': 'Jun', r'\bJul\b': 'Jul', r'\bSep\b': 'Sep'
     }
-    for indo, eng in bulan_map.items():
-        s = s.str.replace(indo, eng, regex=True, case=False)
-    return pd.to_datetime(s, dayfirst=True, errors='coerce')
+
+    def convert_one(raw_val):
+        if pd.isna(raw_val):
+            return pd.NaT
+        val = str(raw_val).strip()
+        if not val or val.lower() in ['nan', 'none', 'nat', '<na>', '-']:
+            return pd.NaT
+
+        for indo, eng in bulan_map.items():
+            val = re.sub(indo, eng, val, flags=re.IGNORECASE)
+
+        # Koreksi jika ada typo tahun 0001..0099 di Google Sheets (misal 0001-12-04 atau 4/12/0001)
+        val = re.sub(r'^00\d{2}-', f'{default_year}-', val)
+        val = re.sub(r'([/-])00\d{2}$', rf'\g<1>{default_year}', val)
+
+        # Jika format YYYY-MM-DD, baca langsung tanpa dayfirst agar bulan & tanggal tidak tertukar
+        if re.match(r'^\d{4}-\d{1,2}-\d{1,2}', val):
+            return pd.to_datetime(val[:10], format='%Y-%m-%d', errors='coerce')
+
+        # Jika sel tidak mencantumkan tahun (misal "4-Dec" atau "04/12"), tambahkan tahun 2026
+        if not re.search(r'\b\d{2,4}$', val):
+            val = f"{val}-{default_year}"
+
+        return pd.to_datetime(val, dayfirst=True, errors='coerce')
+
+    return series.apply(convert_one)
 
 @st.cache_data(ttl=60)
 def load_data():
@@ -90,8 +112,8 @@ def load_data():
     
     # Ambil Kolom AE (index ke-30) secara langsung untuk jadwal Drum Retanning
     if df.shape[1] > 30:
-        df['Drum_AE'] = df.iloc[:, 30].astype(str).str.strip()
-        df.loc[df['Drum_AE'].isin(['nan', 'None', '']), 'Drum_AE'] = pd.NA
+        df['Drum_AE'] = df.iloc[:, 30].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
+        df.loc[df['Drum_AE'].isin(['nan', 'None', '<NA>', '']), 'Drum_AE'] = pd.NA
     else:
         df['Drum_AE'] = pd.NA
     
@@ -102,8 +124,8 @@ def load_data():
     text_cols = ['PO', 'Warna', 'Origin', 'Grade', 'Article', 'Status Planning', 'Posisi', 'WIP', 'Status Produksi']
     for col in text_cols:
         if col in df.columns:
-            df[col] = df[col].astype(str).str.strip()
-            df.loc[df[col].isin(['nan', 'None', '']), col] = pd.NA
+            df[col] = df[col].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
+            df.loc[df[col].isin(['nan', 'None', '<NA>', '']), col] = pd.NA
     
     # Bersihkan tipe data angka
     for col in ['Lembar', 'Sqft', 'LD Stock']:
@@ -192,8 +214,8 @@ st.divider()
 st.subheader("🏭 Monitoring Status Produksi & WIP")
 
 df_wip_retanning = df_filtered[
-    (df_filtered['Posisi'].astype(str).str.upper() == 'RETANNING') &
-    (df_filtered['WIP'].astype(str).str.upper() != 'SELESAI') &
+    (df_filtered['Posisi'].fillna('').astype(str).str.upper() == 'RETANNING') &
+    (df_filtered['WIP'].fillna('').astype(str).str.upper() != 'SELESAI') &
     (df_filtered['WIP'].notna())
 ].copy()
 
@@ -253,11 +275,9 @@ df_drum_src = df_filtered[
 ].copy()
 
 if not df_drum_src.empty:
-    # Urutkan berdasarkan Tanggal Retanning menaik agar lot yang masuk belakangan menimpa tanggal bongkar lot sebelumnya
     df_drum_src['_orig_idx'] = range(len(df_drum_src))
     df_drum_src = df_drum_src.sort_values(['Tanggal Retanning', '_orig_idx'], ascending=[True, True])
 
-    # Bangun peta jadwal harian: schedule[(drum, tanggal)] = (start_dt, list_of_(label, warna))
     schedule = {}
     all_dates = []
 
@@ -279,7 +299,6 @@ if not df_drum_src.empty:
                 schedule[key] = (start_dt, [(label, warna_str)])
             else:
                 prev_start, prev_items = schedule[key]
-                # Jika lot baru mulai pada tanggal ini (start_dt > prev_start), timpa lot lama yang selesai di tanggal ini
                 if start_dt > prev_start:
                     schedule[key] = (start_dt, [(label, warna_str)])
                 elif start_dt == prev_start:
@@ -289,18 +308,24 @@ if not df_drum_src.empty:
     min_date = min(all_dates).date()
     max_date = max(all_dates).date()
 
-    col_d1, col_d2 = st.columns(2)
-    with col_d1:
-        tgl_mulai = st.date_input("Dari Tanggal:", value=min_date, min_value=min_date, max_value=max_date)
-    with col_d2:
-        tgl_selesai = st.date_input("Sampai Tanggal:", value=max_date, min_value=min_date, max_value=max_date)
+    if min_date == max_date:
+        tgl_mulai = min_date
+        tgl_selesai = max_date
+        st.info(f"Menampilkan jadwal untuk tanggal: **{format_tgl_indo(pd.to_datetime(min_date))}**")
+    else:
+        col_d1, col_d2 = st.columns(2)
+        with col_d1:
+            tgl_mulai = st.date_input("Dari Tanggal:", value=min_date, min_value=min_date, max_value=max_date)
+        with col_d2:
+            tgl_selesai = st.date_input("Sampai Tanggal:", value=max_date, min_value=min_date, max_value=max_date)
 
-    if tgl_mulai > tgl_selesai:
+    if not tgl_mulai or not tgl_selesai:
+        st.warning("Silakan pilih tanggal mulai dan tanggal selesai.")
+    elif tgl_mulai > tgl_selesai:
         st.warning("Tanggal mulai tidak boleh lebih besar dari tanggal selesai.")
     else:
         date_cols = pd.date_range(pd.to_datetime(tgl_mulai), pd.to_datetime(tgl_selesai), freq='D')
 
-        # Bangun tabel HTML Matrix Gantt Chart dengan kolom Drum menempel (sticky) di kiri
         css = """
         <style>
         .gantt-wrapper {
