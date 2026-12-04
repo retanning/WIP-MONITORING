@@ -112,7 +112,7 @@ sel_po = st.sidebar.multiselect(
 # 2. Status WIP (Kolom W)
 wip_list = sorted(df['WIP'].dropna().unique())
 sel_wip = st.sidebar.multiselect(
-    "Status WIP (Kolom W)",
+    "Status WIP",
     options=wip_list,
     default=[],
     placeholder="Pilih Status WIP..."
