@@ -62,7 +62,7 @@ def load_data():
     df = df[df['WIP'].notna() | df['Article'].notna()].copy()
     
     # Bersihkan spasi berlebih pada kolom teks agar filter rapi
-    text_cols = ['PO', 'Warna', 'Origin', 'Grade', 'Article', 'Status Planning', 'WIP', 'Status Produksi']
+    text_cols = ['PO', 'Warna', 'Origin', 'Grade', 'Article', 'Status Planning', 'Posisi', 'WIP', 'Status Produksi']
     for col in text_cols:
         if col in df.columns:
             df[col] = df[col].astype(str).str.strip()
@@ -73,7 +73,7 @@ def load_data():
         if col in df.columns:
             df[col] = df[col].apply(parse_indo_number)
             
-    # Bersihkan tipe data tanggal (Kolom Z sampai AD)
+    # Bersihkan tipe data tanggal proses
     date_cols = [
         'Tanggal Retanning', 'Tanggal Bongkar Retanning',
         'Tanggal Pilling Retanning', 'Tanggal Hanging', 'Tanggal Bongkar Hanging'
@@ -109,7 +109,7 @@ sel_po = st.sidebar.multiselect(
     placeholder="Ketik atau pilih Nomor PO..."
 )
 
-# 2. Status WIP (Kolom W)
+# 2. Status WIP
 wip_list = sorted(df['WIP'].dropna().unique())
 sel_wip = st.sidebar.multiselect(
     "Status WIP",
@@ -127,7 +127,7 @@ sel_art = st.sidebar.multiselect(
     placeholder="Pilih Article..."
 )
 
-# 4. Warna (Kolom D)
+# 4. Warna
 warna_list = sorted(df['Warna'].dropna().unique())
 sel_warna = st.sidebar.multiselect(
     "Warna",
@@ -136,7 +136,7 @@ sel_warna = st.sidebar.multiselect(
     placeholder="Ketik atau pilih Warna..."
 )
 
-# 5. Origin (Kolom E)
+# 5. Origin
 origin_list = sorted(df['Origin'].dropna().unique())
 sel_origin = st.sidebar.multiselect(
     "Origin",
@@ -145,7 +145,7 @@ sel_origin = st.sidebar.multiselect(
     placeholder="Pilih Origin..."
 )
 
-# 6. Grade (Kolom F)
+# 6. Grade
 grade_list = sorted(df['Grade'].dropna().unique())
 sel_grade = st.sidebar.multiselect(
     "Grade",
@@ -154,7 +154,7 @@ sel_grade = st.sidebar.multiselect(
     placeholder="Pilih Grade..."
 )
 
-# 7. Status Planning (Kolom N)
+# 7. Status Planning
 plan_list = sorted(df['Status Planning'].dropna().unique())
 sel_plan = st.sidebar.multiselect(
     "Status Planning",
@@ -194,23 +194,34 @@ c4.metric("Rata-rata LD Stock", f"{df_filtered['LD Stock'].mean():.1f} Hari" if 
 st.divider()
 
 # ==========================================
-# 2. MONITORING STATUS PRODUKSI & WIP (KOLOM W)
+# 2. MONITORING STATUS PRODUKSI & WIP
 # ==========================================
-st.subheader("🏭 Monitoring Status Produksi & WIP (Kolom W)")
+st.subheader("🏭 Monitoring Status Produksi & WIP")
 col_kiri, col_kanan = st.columns(2)
 
 with col_kiri:
-    wip_summary = df_filtered.groupby('WIP', as_index=False).agg(
+    # Kondisi khusus: Hanya Posisi 'RETANNING' dan kecualikan WIP 'SELESAI'
+    df_wip_retanning = df_filtered[
+        (df_filtered['Posisi'].astype(str).str.upper() == 'RETANNING') &
+        (df_filtered['WIP'].astype(str).str.upper() != 'SELESAI') &
+        (df_filtered['WIP'].notna())
+    ]
+    
+    wip_summary = df_wip_retanning.groupby('WIP', as_index=False).agg(
         Jumlah_PO=('PO', 'count'),
         Total_Sqft=('Sqft', 'sum')
     ).sort_values('Jumlah_PO', ascending=False)
     
-    fig_wip = px.bar(
-        wip_summary, x='WIP', y='Jumlah_PO', color='WIP',
-        text='Jumlah_PO', title="Jumlah Lot / PO Berdasarkan Status WIP (Kolom W)"
-    )
-    fig_wip.update_traces(textposition='outside')
-    st.plotly_chart(fig_wip, use_container_width=True)
+    if not wip_summary.empty:
+        fig_wip = px.bar(
+            wip_summary, x='WIP', y='Jumlah_PO', color='WIP',
+            text='Jumlah_PO',
+            title="Jumlah Lot / PO Aktif di Posisi RETANNING (Tanpa 'Selesai')"
+        )
+        fig_wip.update_traces(textposition='outside')
+        st.plotly_chart(fig_wip, use_container_width=True)
+    else:
+        st.info("Tidak ada lot aktif di posisi RETANNING pada filter yang dipilih.")
 
 with col_kanan:
     prod_wip = df_filtered.groupby(['Status Produksi', 'WIP'], as_index=False).agg(
@@ -225,10 +236,10 @@ with col_kanan:
 st.divider()
 
 # ==========================================
-# 3. GANTT CHART TIMELINE PROSES (KOLOM Z - AD)
+# 3. GANTT CHART TIMELINE PROSES
 # ==========================================
-st.subheader("📅 Timeline Proses Produksi (Gantt Chart Kolom Z – AD)")
-st.caption("Menampilkan jadwal proses per PO: Retanning (Z–AA), Pilling (AB), dan Hanging (AC–AD).")
+st.subheader("📅 Timeline Proses Produksi (Gantt Chart)")
+st.caption("Menampilkan jadwal proses per PO: Retanning, Pilling, dan Hanging.")
 
 df_dates = df_filtered.dropna(subset=['Tanggal Retanning']).sort_values('Tanggal Retanning', ascending=False)
 
@@ -239,40 +250,40 @@ gantt_rows = []
 for _, row in df_gantt_src.iterrows():
     label_po = f"{row['PO']} ({row['Warna']})"
     
-    # Tahap 1: Retanning (Kolom Z ke Kolom AA)
+    # Tahap 1: Retanning
     if pd.notna(row['Tanggal Retanning']):
         end_ret = row['Tanggal Bongkar Retanning'] if pd.notna(row['Tanggal Bongkar Retanning']) else row['Tanggal Retanning'] + pd.Timedelta(days=1)
         if end_ret <= row['Tanggal Retanning']:
             end_ret = row['Tanggal Retanning'] + pd.Timedelta(days=1)
-        gantt_rows.append(dict(PO=label_po, Proses="1. Retanning (Z–AA)", Mulai=row['Tanggal Retanning'], Selesai=end_ret))
+        gantt_rows.append(dict(PO=label_po, Proses="1. Retanning", Mulai=row['Tanggal Retanning'], Selesai=end_ret))
         
-    # Tahap 2: Pilling Retanning (Kolom AB ke Kolom AC / +1 hari)
+    # Tahap 2: Pilling Retanning
     if pd.notna(row['Tanggal Pilling Retanning']):
         end_pil = row['Tanggal Hanging'] if (pd.notna(row['Tanggal Hanging']) and row['Tanggal Hanging'] > row['Tanggal Pilling Retanning']) else row['Tanggal Pilling Retanning'] + pd.Timedelta(days=1)
-        gantt_rows.append(dict(PO=label_po, Proses="2. Pilling (AB)", Mulai=row['Tanggal Pilling Retanning'], Selesai=end_pil))
+        gantt_rows.append(dict(PO=label_po, Proses="2. Pilling", Mulai=row['Tanggal Pilling Retanning'], Selesai=end_pil))
         
-    # Tahap 3: Hanging (Kolom AC ke Kolom AD)
+    # Tahap 3: Hanging
     if pd.notna(row['Tanggal Hanging']):
         end_hang = row['Tanggal Bongkar Hanging'] if pd.notna(row['Tanggal Bongkar Hanging']) else row['Tanggal Hanging'] + pd.Timedelta(days=1)
         if end_hang <= row['Tanggal Hanging']:
             end_hang = row['Tanggal Hanging'] + pd.Timedelta(days=1)
-        gantt_rows.append(dict(PO=label_po, Proses="3. Hanging (AC–AD)", Mulai=row['Tanggal Hanging'], Selesai=end_hang))
+        gantt_rows.append(dict(PO=label_po, Proses="3. Hanging", Mulai=row['Tanggal Hanging'], Selesai=end_hang))
 
 if gantt_rows:
     df_gantt = pd.DataFrame(gantt_rows)
     fig_gantt = px.timeline(
         df_gantt, x_start="Mulai", x_end="Selesai", y="PO", color="Proses",
         color_discrete_map={
-            "1. Retanning (Z–AA)": "#1f77b4",
-            "2. Pilling (AB)": "#ff7f0e",
-            "3. Hanging (AC–AD)": "#2ca02c"
+            "1. Retanning": "#1f77b4",
+            "2. Pilling": "#ff7f0e",
+            "3. Hanging": "#2ca02c"
         },
         height=max(400, jumlah_tampil * 32)
     )
     fig_gantt.update_yaxes(autorange="reversed")
     st.plotly_chart(fig_gantt, use_container_width=True)
 else:
-    st.info("Tidak ada data tanggal proses (Kolom Z–AD) pada filter yang dipilih.")
+    st.info("Tidak ada data tanggal proses pada filter yang dipilih.")
 
 # Tabel Detail Data
 with st.expander("📋 Lihat Tabel Detail Data WIP"):
