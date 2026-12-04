@@ -130,7 +130,7 @@ sel_art = st.sidebar.multiselect(
 # 4. Warna (Kolom D)
 warna_list = sorted(df['Warna'].dropna().unique())
 sel_warna = st.sidebar.multiselect(
-    "Warna (Kolom D)",
+    "Warna",
     options=warna_list,
     default=[],
     placeholder="Ketik atau pilih Warna..."
@@ -139,7 +139,7 @@ sel_warna = st.sidebar.multiselect(
 # 5. Origin (Kolom E)
 origin_list = sorted(df['Origin'].dropna().unique())
 sel_origin = st.sidebar.multiselect(
-    "Origin (Kolom E)",
+    "Origin",
     options=origin_list,
     default=[],
     placeholder="Pilih Origin..."
@@ -148,7 +148,7 @@ sel_origin = st.sidebar.multiselect(
 # 6. Grade (Kolom F)
 grade_list = sorted(df['Grade'].dropna().unique())
 sel_grade = st.sidebar.multiselect(
-    "Grade (Kolom F)",
+    "Grade",
     options=grade_list,
     default=[],
     placeholder="Pilih Grade..."
@@ -157,7 +157,7 @@ sel_grade = st.sidebar.multiselect(
 # 7. Status Planning (Kolom N)
 plan_list = sorted(df['Status Planning'].dropna().unique())
 sel_plan = st.sidebar.multiselect(
-    "Status Planning (Kolom N)",
+    "Status Planning",
     options=plan_list,
     default=[],
     placeholder="Pilih Status Planning..."
