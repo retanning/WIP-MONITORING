@@ -61,6 +61,13 @@ def load_data():
     # Hapus baris total/filter di baris ke-2 (yang kolom WIP & Article-nya kosong)
     df = df[df['WIP'].notna() | df['Article'].notna()].copy()
     
+    # Bersihkan spasi berlebih pada kolom teks agar filter rapi
+    text_cols = ['PO', 'Warna', 'Origin', 'Grade', 'Article', 'Status Planning', 'WIP', 'Status Produksi']
+    for col in text_cols:
+        if col in df.columns:
+            df[col] = df[col].astype(str).str.strip()
+            df.loc[df[col].isin(['nan', 'None', '']), col] = pd.NA
+    
     # Bersihkan tipe data angka
     for col in ['Lembar', 'Sqft', 'LD Stock']:
         if col in df.columns:
@@ -75,12 +82,6 @@ def load_data():
         if col in df.columns:
             df[col] = parse_indo_date(df[col])
             
-    # Ambil tahun dari kolom TAHUN PO
-    if 'TAHUN PO' in df.columns:
-        df['Tahun'] = df['TAHUN PO'].astype(str).str.extract(r'(20\d{2})')[0].fillna('Lainnya')
-    else:
-        df['Tahun'] = 'Semua'
-        
     return df
 
 try:
@@ -97,35 +98,88 @@ if df is None or df.empty:
 # 4. FILTER INTERAKTIF (KOSONG = TAMPIL SEMUA)
 # ==========================================
 st.sidebar.header("🔍 Filter Data")
-st.sidebar.caption("Biarkan kosong untuk menampilkan semua data.")
+st.sidebar.caption("Klik atau ketik untuk mencari. Biarkan kosong untuk menampilkan semua data.")
 
-tahun_list = sorted(df['Tahun'].unique())
-sel_tahun = st.sidebar.multiselect("Tahun PO", tahun_list, default=[])
+# 1. Cari Nomor PO (Dropdown + Ketik di paling atas)
+po_list = sorted(df['PO'].dropna().unique())
+sel_po = st.sidebar.multiselect(
+    "Cari / Pilih Nomor PO",
+    options=po_list,
+    default=[],
+    placeholder="Ketik atau pilih Nomor PO..."
+)
 
+# 2. Status WIP (Kolom W)
 wip_list = sorted(df['WIP'].dropna().unique())
-sel_wip = st.sidebar.multiselect("Status WIP (Kolom W)", wip_list, default=[])
+sel_wip = st.sidebar.multiselect(
+    "Status WIP (Kolom W)",
+    options=wip_list,
+    default=[],
+    placeholder="Pilih Status WIP..."
+)
 
-prod_list = sorted(df['Status Produksi'].dropna().unique())
-sel_prod = st.sidebar.multiselect("Status Produksi", prod_list, default=[])
-
+# 3. Article
 art_list = sorted(df['Article'].dropna().unique())
-sel_art = st.sidebar.multiselect("Article", art_list, default=[])
+sel_art = st.sidebar.multiselect(
+    "Article",
+    options=art_list,
+    default=[],
+    placeholder="Pilih Article..."
+)
 
-search_po = st.sidebar.text_input("Cari Nomor PO (opsional)", "")
+# 4. Warna (Kolom D)
+warna_list = sorted(df['Warna'].dropna().unique())
+sel_warna = st.sidebar.multiselect(
+    "Warna (Kolom D)",
+    options=warna_list,
+    default=[],
+    placeholder="Ketik atau pilih Warna..."
+)
+
+# 5. Origin (Kolom E)
+origin_list = sorted(df['Origin'].dropna().unique())
+sel_origin = st.sidebar.multiselect(
+    "Origin (Kolom E)",
+    options=origin_list,
+    default=[],
+    placeholder="Pilih Origin..."
+)
+
+# 6. Grade (Kolom F)
+grade_list = sorted(df['Grade'].dropna().unique())
+sel_grade = st.sidebar.multiselect(
+    "Grade (Kolom F)",
+    options=grade_list,
+    default=[],
+    placeholder="Pilih Grade..."
+)
+
+# 7. Status Planning (Kolom N)
+plan_list = sorted(df['Status Planning'].dropna().unique())
+sel_plan = st.sidebar.multiselect(
+    "Status Planning (Kolom N)",
+    options=plan_list,
+    default=[],
+    placeholder="Pilih Status Planning..."
+)
 
 # Terapkan filter hanya jika user memilih opsi di kotak filter tersebut
 df_filtered = df.copy()
 
-if sel_tahun:
-    df_filtered = df_filtered[df_filtered['Tahun'].isin(sel_tahun)]
+if sel_po:
+    df_filtered = df_filtered[df_filtered['PO'].isin(sel_po)]
 if sel_wip:
     df_filtered = df_filtered[df_filtered['WIP'].isin(sel_wip)]
-if sel_prod:
-    df_filtered = df_filtered[df_filtered['Status Produksi'].isin(sel_prod)]
 if sel_art:
     df_filtered = df_filtered[df_filtered['Article'].isin(sel_art)]
-if search_po:
-    df_filtered = df_filtered[df_filtered['PO'].astype(str).str.contains(search_po, case=False, na=False)]
+if sel_warna:
+    df_filtered = df_filtered[df_filtered['Warna'].isin(sel_warna)]
+if sel_origin:
+    df_filtered = df_filtered[df_filtered['Origin'].isin(sel_origin)]
+if sel_grade:
+    df_filtered = df_filtered[df_filtered['Grade'].isin(sel_grade)]
+if sel_plan:
+    df_filtered = df_filtered[df_filtered['Status Planning'].isin(sel_plan)]
 
 # ==========================================
 # 1. KARTU RINGKASAN KPI
@@ -197,4 +251,29 @@ for _, row in df_gantt_src.iterrows():
         end_pil = row['Tanggal Hanging'] if (pd.notna(row['Tanggal Hanging']) and row['Tanggal Hanging'] > row['Tanggal Pilling Retanning']) else row['Tanggal Pilling Retanning'] + pd.Timedelta(days=1)
         gantt_rows.append(dict(PO=label_po, Proses="2. Pilling (AB)", Mulai=row['Tanggal Pilling Retanning'], Selesai=end_pil))
         
-    # Tahap 3: Hanging (
+    # Tahap 3: Hanging (Kolom AC ke Kolom AD)
+    if pd.notna(row['Tanggal Hanging']):
+        end_hang = row['Tanggal Bongkar Hanging'] if pd.notna(row['Tanggal Bongkar Hanging']) else row['Tanggal Hanging'] + pd.Timedelta(days=1)
+        if end_hang <= row['Tanggal Hanging']:
+            end_hang = row['Tanggal Hanging'] + pd.Timedelta(days=1)
+        gantt_rows.append(dict(PO=label_po, Proses="3. Hanging (AC–AD)", Mulai=row['Tanggal Hanging'], Selesai=end_hang))
+
+if gantt_rows:
+    df_gantt = pd.DataFrame(gantt_rows)
+    fig_gantt = px.timeline(
+        df_gantt, x_start="Mulai", x_end="Selesai", y="PO", color="Proses",
+        color_discrete_map={
+            "1. Retanning (Z–AA)": "#1f77b4",
+            "2. Pilling (AB)": "#ff7f0e",
+            "3. Hanging (AC–AD)": "#2ca02c"
+        },
+        height=max(400, jumlah_tampil * 32)
+    )
+    fig_gantt.update_yaxes(autorange="reversed")
+    st.plotly_chart(fig_gantt, use_container_width=True)
+else:
+    st.info("Tidak ada data tanggal proses (Kolom Z–AD) pada filter yang dipilih.")
+
+# Tabel Detail Data
+with st.expander("📋 Lihat Tabel Detail Data WIP"):
+    st.dataframe(df_filtered, use_container_width=True)
