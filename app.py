@@ -2,7 +2,6 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 import html
-import hashlib
 import re
 
 # --- KONFIGURASI HALAMAN ---
@@ -28,19 +27,17 @@ BULAN_INDO = {
     9: "September", 10: "Oktober", 11: "November", 12: "Desember"
 }
 
+PALETTE_PO = [
+    ("#DBEAFE", "#1E3A8A"), ("#FEF3C7", "#78350F"), ("#DCFCE7", "#14532D"),
+    ("#FCE7F3", "#831843"), ("#E0E7FF", "#312E81"), ("#FFEDD5", "#7C2D12"),
+    ("#CCFBF1", "#134E4A"), ("#F3E8FF", "#581C87"), ("#FEE2E2", "#7F1D1D"),
+    ("#ECFCCB", "#365314"), ("#CFFAFE", "#164E63"), ("#FAE8FF", "#701A75"),
+    ("#FEF9C3", "#713F12"), ("#E2E8F0", "#0F172A"), ("#D1FAE5", "#064E3B"),
+    ("#FFE4E6", "#881337")
+]
+
 def format_tgl_indo(dt):
     return f"{dt.day} {BULAN_INDO[dt.month]} {dt.year}"
-
-def warna_to_hex(nama_warna):
-    """Menghasilkan warna pastel yang konsisten untuk setiap nama Warna."""
-    palette = [
-        ("#DBEAFE", "#1E3A8A"), ("#DCFCE7", "#14532D"), ("#FEF3C7", "#78350F"),
-        ("#FCE7F3", "#831843"), ("#E0E7FF", "#312E81"), ("#CCFBF1", "#134E4A"),
-        ("#FFEDD5", "#7C2D12"), ("#F3E8FF", "#581C87"), ("#E2E8F0", "#0F172A"),
-        ("#FEE2E2", "#7F1D1D"), ("#ECFCCB", "#365314"), ("#CFFAFE", "#164E63")
-    ]
-    h = int(hashlib.md5(str(nama_warna).encode("utf-8")).hexdigest(), 16)
-    return palette[h % len(palette)]
 
 def parse_indo_number(val):
     if pd.isna(val):
@@ -85,15 +82,12 @@ def parse_indo_date(series, default_year=2026):
         for indo, eng in bulan_map.items():
             val = re.sub(indo, eng, val, flags=re.IGNORECASE)
 
-        # Koreksi jika ada typo tahun 0001..0099 di Google Sheets (misal 0001-12-04 atau 4/12/0001)
         val = re.sub(r'^00\d{2}-', f'{default_year}-', val)
         val = re.sub(r'([/-])00\d{2}$', rf'\g<1>{default_year}', val)
 
-        # Jika format YYYY-MM-DD, baca langsung tanpa dayfirst agar bulan & tanggal tidak tertukar
         if re.match(r'^\d{4}-\d{1,2}-\d{1,2}', val):
             return pd.to_datetime(val[:10], format='%Y-%m-%d', errors='coerce')
 
-        # Jika sel tidak mencantumkan tahun (misal "4-Dec" atau "04/12"), tambahkan tahun 2026
         if not re.search(r'\b\d{2,4}$', val):
             val = f"{val}-{default_year}"
 
@@ -267,7 +261,7 @@ st.divider()
 # 3. TIMELINE JADWAL DRUM RETANNING (GANTT MATRIX)
 # ==========================================
 st.subheader("📅 Timeline Proses Produksi Retanning per Drum")
-st.caption("Jadwal penggunaan Drum berdasarkan Tanggal Retanning hingga Tanggal Bongkar Retanning (tanggal bongkar yang bertabrakan otomatis ditimpa lot masuk berikutnya).")
+st.caption("Jadwal penggunaan Drum berdasarkan Tanggal Retanning hingga Tanggal Bongkar Retanning (warna blok berubah mengikuti pergantian Nomor PO).")
 
 df_drum_src = df_filtered[
     df_filtered['Drum_AE'].isin(DRUM_ORDER) &
@@ -277,6 +271,12 @@ df_drum_src = df_filtered[
 if not df_drum_src.empty:
     df_drum_src['_orig_idx'] = range(len(df_drum_src))
     df_drum_src = df_drum_src.sort_values(['Tanggal Retanning', '_orig_idx'], ascending=[True, True])
+
+    # Tetapkan warna berbeda secara berurutan untuk setiap PO yang berbeda
+    po_color_map = {}
+    for po_val in df_drum_src['PO'].fillna('-').astype(str):
+        if po_val not in po_color_map:
+            po_color_map[po_val] = PALETTE_PO[len(po_color_map) % len(PALETTE_PO)]
 
     schedule = {}
     all_dates = []
@@ -296,14 +296,14 @@ if not df_drum_src.empty:
             all_dates.append(d)
             key = (drum, d)
             if key not in schedule:
-                schedule[key] = (start_dt, [(label, warna_str)])
+                schedule[key] = (start_dt, [(label, po_str)])
             else:
                 prev_start, prev_items = schedule[key]
                 if start_dt > prev_start:
-                    schedule[key] = (start_dt, [(label, warna_str)])
+                    schedule[key] = (start_dt, [(label, po_str)])
                 elif start_dt == prev_start:
-                    if (label, warna_str) not in prev_items:
-                        prev_items.append((label, warna_str))
+                    if (label, po_str) not in prev_items:
+                        prev_items.append((label, po_str))
 
     min_date = min(all_dates).date()
     max_date = max(all_dates).date()
@@ -404,7 +404,7 @@ if not df_drum_src.empty:
                 entry = schedule.get((drum, d))
                 if entry:
                     _, items = entry
-                    bg_color, txt_color = warna_to_hex(items[-1][1])
+                    bg_color, txt_color = po_color_map.get(items[-1][1], ("#DBEAFE", "#1E3A8A"))
                     cell_text = " / ".join(html.escape(lbl) for lbl, _ in items)
                     tooltip = f"{drum} | {format_tgl_indo(d)} | {cell_text}"
                     row_html += (
