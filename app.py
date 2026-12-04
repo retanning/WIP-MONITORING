@@ -197,16 +197,18 @@ st.divider()
 # 2. MONITORING STATUS PRODUKSI & WIP
 # ==========================================
 st.subheader("🏭 Monitoring Status Produksi & WIP")
+
+# Kondisi khusus: Hanya Posisi 'RETANNING' dan kecualikan WIP 'SELESAI'
+df_wip_retanning = df_filtered[
+    (df_filtered['Posisi'].astype(str).str.upper() == 'RETANNING') &
+    (df_filtered['WIP'].astype(str).str.upper() != 'SELESAI') &
+    (df_filtered['WIP'].notna())
+].copy()
+
 col_kiri, col_kanan = st.columns(2)
 
 with col_kiri:
-    # Kondisi khusus: Hanya Posisi 'RETANNING' dan kecualikan WIP 'SELESAI'
-    df_wip_retanning = df_filtered[
-        (df_filtered['Posisi'].astype(str).str.upper() == 'RETANNING') &
-        (df_filtered['WIP'].astype(str).str.upper() != 'SELESAI') &
-        (df_filtered['WIP'].notna())
-    ]
-    
+    st.markdown("**Jumlah Lot / PO Aktif di Posisi RETANNING (Tanpa 'Selesai')**")
     wip_summary = df_wip_retanning.groupby('WIP', as_index=False).agg(
         Jumlah_PO=('PO', 'count'),
         Total_Sqft=('Sqft', 'sum')
@@ -216,22 +218,34 @@ with col_kiri:
         fig_wip = px.bar(
             wip_summary, x='WIP', y='Jumlah_PO', color='WIP',
             text='Jumlah_PO',
-            title="Jumlah Lot / PO Aktif di Posisi RETANNING (Tanpa 'Selesai')"
+            height=420
         )
         fig_wip.update_traces(textposition='outside')
+        fig_wip.update_layout(margin=dict(t=20, b=20, l=10, r=10), showlegend=False)
         st.plotly_chart(fig_wip, use_container_width=True)
     else:
         st.info("Tidak ada lot aktif di posisi RETANNING pada filter yang dipilih.")
 
 with col_kanan:
-    prod_wip = df_filtered.groupby(['Status Produksi', 'WIP'], as_index=False).agg(
-        Total_Sqft=('Sqft', 'sum')
-    )
-    fig_prod = px.bar(
-        prod_wip, x='Status Produksi', y='Total_Sqft', color='WIP',
-        barmode='group', title="Distribusi Sqft: Status Produksi vs WIP"
-    )
-    st.plotly_chart(fig_prod, use_container_width=True)
+    st.markdown(f"**Daftar Lot Produksi Aktif ({len(df_wip_retanning):,} Lot)**")
+    if not df_wip_retanning.empty:
+        kolom_tampil = ['PO', 'WIP', 'Article', 'Warna', 'Grade', 'Lembar', 'Sqft', 'LD Stock']
+        kolom_ada = [c for c in kolom_tampil if c in df_wip_retanning.columns]
+        
+        df_tabel_aktif = df_wip_retanning[kolom_ada].sort_values(['WIP', 'PO'])
+        st.dataframe(
+            df_tabel_aktif,
+            use_container_width=True,
+            height=420,
+            hide_index=True,
+            column_config={
+                "Lembar": st.column_config.NumberColumn("Lembar", format="%,.0f"),
+                "Sqft": st.column_config.NumberColumn("Sqft", format="%,.2f"),
+                "LD Stock": st.column_config.NumberColumn("LD Stock (Hari)", format="%.0f"),
+            }
+        )
+    else:
+        st.info("Tidak ada daftar lot aktif pada filter yang dipilih.")
 
 st.divider()
 
