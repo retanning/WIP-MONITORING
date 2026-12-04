@@ -10,21 +10,33 @@ st.title("📊 Dashboard Inventory Control - WIP Retanning")
 # --- KONEKSI LANGSUNG KE GOOGLE SHEETS ---
 SHEET_ID = "1vdi-eF27WHpqUUTIJOvShgQAEPssuAG87pCaOnnQ31Y"
 SHEET_NAME = "WIP"
-url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&sheet={quote(SHEET_NAME)}"
+# Parameter &headers=1 memaksa Google hanya membaca baris pertama sebagai judul kolom
+url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/gviz/tq?tqx=out:csv&sheet={quote(SHEET_NAME)}&headers=1"
 
-@st.cache_data(ttl=60)  # Otomatis refresh data setiap 60 detik
+@st.cache_data(ttl=60)
 def load_data():
     df = pd.read_csv(url)
+    
+    # Cek jika file masih berstatus Restricted (Google mengirim halaman login HTML)
+    if any("<!DOCTYPE html>" in str(col) or "<html" in str(col) for col in df.columns):
+        return None
+        
     df.columns = df.columns.str.strip()
     
-    # Hapus baris ringkasan/total di baris paling atas (yang kolom Article & WIP-nya kosong)
+    # Hapus baris ringkasan/total di baris paling atas (yang kolom WIP & Article-nya kosong)
     df = df[df['WIP'].notna() | df['Article'].notna()].copy()
     
-    # Bersihkan tipe data angka & tanggal
+    # Bersihkan tipe data angka
     for col in ['Lembar', 'Sqft', 'LD Stock']:
         if col in df.columns:
+            df[col] = (
+                df[col].astype(str)
+                .str.replace(',', '', regex=False)
+                .str.strip()
+            )
             df[col] = pd.to_numeric(df[col], errors='coerce').fillna(0)
             
+    # Bersihkan tipe data tanggal (Kolom Z sampai AD)
     date_cols = [
         'Tanggal Retanning', 'Tanggal Bongkar Retanning',
         'Tanggal Pilling Retanning', 'Tanggal Hanging', 'Tanggal Bongkar Hanging'
@@ -40,33 +52,35 @@ def load_data():
         
     return df
 
-df = load_data()
+try:
+    df = load_data()
+except Exception as e:
+    st.error(f"Gagal membaca data dari Google Sheets: {e}")
+    st.stop()
+
+if df is None or df.empty:
+    st.warning("⚠️ Data belum terbaca. Pastikan di Google Sheets kamu sudah klik **Share** → ubah akses menjadi **Anyone with the link (Viewer)**, lalu refresh halaman ini.")
+    st.stop()
 
 # ==========================================
 # 4. FILTER INTERAKTIF (SIDEBAR)
 # ==========================================
 st.sidebar.header("🔍 Filter Data")
 
-# Filter Tahun PO
 tahun_list = sorted(df['Tahun'].unique())
 sel_tahun = st.sidebar.multiselect("Tahun PO", tahun_list, default=tahun_list)
 
-# Filter Status WIP (Kolom W)
 wip_list = sorted(df['WIP'].dropna().unique())
 sel_wip = st.sidebar.multiselect("Status WIP (Kolom W)", wip_list, default=wip_list)
 
-# Filter Status Produksi
 prod_list = sorted(df['Status Produksi'].dropna().unique())
 sel_prod = st.sidebar.multiselect("Status Produksi", prod_list, default=prod_list)
 
-# Filter Article
 art_list = sorted(df['Article'].dropna().unique())
 sel_art = st.sidebar.multiselect("Article", art_list, default=art_list)
 
-# Pencarian Nomor PO
 search_po = st.sidebar.text_input("Cari Nomor PO (opsional)", "")
 
-# Terapkan Filter
 df_filtered = df[
     (df['Tahun'].isin(sel_tahun)) &
     (df['WIP'].isin(sel_wip)) &
@@ -126,7 +140,6 @@ st.divider()
 st.subheader("📅 Timeline Proses Produksi (Gantt Chart Kolom Z – AD)")
 st.caption("Menampilkan jadwal proses per PO: Retanning (Z–AA), Pilling (AB), dan Hanging (AC–AD).")
 
-# Filter khusus PO yang memiliki tanggal proses agar Gantt Chart rapi
 df_dates = df_filtered.dropna(subset=['Tanggal Retanning']).sort_values('Tanggal Retanning', ascending=False)
 
 jumlah_tampil = st.slider("Jumlah PO terbaru yang ditampilkan di Gantt Chart:", min_value=5, max_value=50, value=15)
