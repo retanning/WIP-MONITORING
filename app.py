@@ -1,6 +1,8 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+import html
+import hashlib
 import re
 
 # --- KONFIGURASI HALAMAN ---
@@ -11,6 +13,34 @@ st.title("📊 Dashboard Inventory Control - WIP Retanning")
 SHEET_ID = "1vdi-eF27WHpqUUTIJOvShgQAEPssuAG87pCaOnnQ31Y"
 GID = "0"
 url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={GID}"
+
+DRUM_ORDER = [
+    "Drum 1", "Drum 2", "Drum 3", "Drum 4", "Drum 5", "Drum 6",
+    "Drum 7", "Drum 8", "Drum 9", "Drum 10", "Drum 11",
+    "Drum 1 B", "Drum 2 B", "Drum 3 B", "Drum 4 B", "Drum 5 B",
+    "Drum 6 B", "Drum 7 B", "Drum 8 B", "Drum 9 B",
+    "Huni 1", "Huni 2", "Huni 3", "Huni 4", "Huni 5"
+]
+
+BULAN_INDO = {
+    1: "Januari", 2: "Februari", 3: "Maret", 4: "April",
+    5: "Mei", 6: "Juni", 7: "Juli", 8: "Agustus",
+    9: "September", 10: "Oktober", 11: "November", 12: "Desember"
+}
+
+def format_tgl_indo(dt):
+    return f"{dt.day} {BULAN_INDO[dt.month]} {dt.year}"
+
+def warna_to_hex(nama_warna):
+    """Menghasilkan warna pastel yang konsisten untuk setiap nama Warna."""
+    palette = [
+        ("#DBEAFE", "#1E3A8A"), ("#DCFCE7", "#14532D"), ("#FEF3C7", "#78350F"),
+        ("#FCE7F3", "#831843"), ("#E0E7FF", "#312E81"), ("#CCFBF1", "#134E4A"),
+        ("#FFEDD5", "#7C2D12"), ("#F3E8FF", "#581C87"), ("#E2E8F0", "#0F172A"),
+        ("#FEE2E2", "#7F1D1D"), ("#ECFCCB", "#365314"), ("#CFFAFE", "#164E63")
+    ]
+    h = int(hashlib.md5(str(nama_warna).encode("utf-8")).hexdigest(), 16)
+    return palette[h % len(palette)]
 
 def parse_indo_number(val):
     if pd.isna(val):
@@ -58,6 +88,13 @@ def load_data():
         
     df.columns = df.columns.str.strip()
     
+    # Ambil Kolom AE (index ke-30) secara langsung untuk jadwal Drum Retanning
+    if df.shape[1] > 30:
+        df['Drum_AE'] = df.iloc[:, 30].astype(str).str.strip()
+        df.loc[df['Drum_AE'].isin(['nan', 'None', '']), 'Drum_AE'] = pd.NA
+    else:
+        df['Drum_AE'] = pd.NA
+    
     # Hapus baris total/filter di baris ke-2 (yang kolom WIP & Article-nya kosong)
     df = df[df['WIP'].notna() | df['Article'].notna()].copy()
     
@@ -95,77 +132,33 @@ if df is None or df.empty:
     st.stop()
 
 # ==========================================
-# 4. FILTER INTERAKTIF (KOSONG = TAMPIL SEMUA)
+# FILTER INTERAKTIF (KOSONG = TAMPIL SEMUA)
 # ==========================================
 st.sidebar.header("🔍 Filter Data")
 st.sidebar.caption("Klik atau ketik untuk mencari. Biarkan kosong untuk menampilkan semua data.")
 
-# 1. Cari Nomor PO (Dropdown + Ketik di paling atas)
 po_list = sorted(df['PO'].dropna().unique())
-sel_po = st.sidebar.multiselect(
-    "Cari / Pilih Nomor PO",
-    options=po_list,
-    default=[],
-    placeholder="Ketik atau pilih Nomor PO..."
-)
+sel_po = st.sidebar.multiselect("Cari / Pilih Nomor PO", options=po_list, default=[], placeholder="Ketik atau pilih Nomor PO...")
 
-# 2. Status WIP
 wip_list = sorted(df['WIP'].dropna().unique())
-sel_wip = st.sidebar.multiselect(
-    "Status WIP",
-    options=wip_list,
-    default=[],
-    placeholder="Pilih Status WIP..."
-)
+sel_wip = st.sidebar.multiselect("Status WIP", options=wip_list, default=[], placeholder="Pilih Status WIP...")
 
-# 3. Article
 art_list = sorted(df['Article'].dropna().unique())
-sel_art = st.sidebar.multiselect(
-    "Article",
-    options=art_list,
-    default=[],
-    placeholder="Pilih Article..."
-)
+sel_art = st.sidebar.multiselect("Article", options=art_list, default=[], placeholder="Pilih Article...")
 
-# 4. Warna
 warna_list = sorted(df['Warna'].dropna().unique())
-sel_warna = st.sidebar.multiselect(
-    "Warna",
-    options=warna_list,
-    default=[],
-    placeholder="Ketik atau pilih Warna..."
-)
+sel_warna = st.sidebar.multiselect("Warna", options=warna_list, default=[], placeholder="Ketik atau pilih Warna...")
 
-# 5. Origin
 origin_list = sorted(df['Origin'].dropna().unique())
-sel_origin = st.sidebar.multiselect(
-    "Origin",
-    options=origin_list,
-    default=[],
-    placeholder="Pilih Origin..."
-)
+sel_origin = st.sidebar.multiselect("Origin", options=origin_list, default=[], placeholder="Pilih Origin...")
 
-# 6. Grade
 grade_list = sorted(df['Grade'].dropna().unique())
-sel_grade = st.sidebar.multiselect(
-    "Grade",
-    options=grade_list,
-    default=[],
-    placeholder="Pilih Grade..."
-)
+sel_grade = st.sidebar.multiselect("Grade", options=grade_list, default=[], placeholder="Pilih Grade...")
 
-# 7. Status Planning
 plan_list = sorted(df['Status Planning'].dropna().unique())
-sel_plan = st.sidebar.multiselect(
-    "Status Planning",
-    options=plan_list,
-    default=[],
-    placeholder="Pilih Status Planning..."
-)
+sel_plan = st.sidebar.multiselect("Status Planning", options=plan_list, default=[], placeholder="Pilih Status Planning...")
 
-# Terapkan filter hanya jika user memilih opsi di kotak filter tersebut
 df_filtered = df.copy()
-
 if sel_po:
     df_filtered = df_filtered[df_filtered['PO'].isin(sel_po)]
 if sel_wip:
@@ -198,7 +191,6 @@ st.divider()
 # ==========================================
 st.subheader("🏭 Monitoring Status Produksi & WIP")
 
-# Kondisi khusus: Hanya Posisi 'RETANNING' dan kecualikan WIP 'SELESAI'
 df_wip_retanning = df_filtered[
     (df_filtered['Posisi'].astype(str).str.upper() == 'RETANNING') &
     (df_filtered['WIP'].astype(str).str.upper() != 'SELESAI') &
@@ -250,54 +242,161 @@ with col_kanan:
 st.divider()
 
 # ==========================================
-# 3. GANTT CHART TIMELINE PROSES
+# 3. TIMELINE JADWAL DRUM RETANNING (GANTT MATRIX)
 # ==========================================
-st.subheader("📅 Timeline Proses Produksi (Gantt Chart)")
-st.caption("Menampilkan jadwal proses per PO: Retanning, Pilling, dan Hanging.")
+st.subheader("📅 Timeline Proses Produksi Retanning per Drum")
+st.caption("Jadwal penggunaan Drum berdasarkan Tanggal Retanning hingga Tanggal Bongkar Retanning (tanggal bongkar yang bertabrakan otomatis ditimpa lot masuk berikutnya).")
 
-df_dates = df_filtered.dropna(subset=['Tanggal Retanning']).sort_values('Tanggal Retanning', ascending=False)
+df_drum_src = df_filtered[
+    df_filtered['Drum_AE'].isin(DRUM_ORDER) &
+    df_filtered['Tanggal Retanning'].notna()
+].copy()
 
-jumlah_tampil = st.slider("Jumlah PO terbaru yang ditampilkan di Gantt Chart:", min_value=5, max_value=50, value=15)
-df_gantt_src = df_dates.head(jumlah_tampil)
+if not df_drum_src.empty:
+    # Urutkan berdasarkan Tanggal Retanning menaik agar lot yang masuk belakangan menimpa tanggal bongkar lot sebelumnya
+    df_drum_src['_orig_idx'] = range(len(df_drum_src))
+    df_drum_src = df_drum_src.sort_values(['Tanggal Retanning', '_orig_idx'], ascending=[True, True])
 
-gantt_rows = []
-for _, row in df_gantt_src.iterrows():
-    label_po = f"{row['PO']} ({row['Warna']})"
-    
-    # Tahap 1: Retanning
-    if pd.notna(row['Tanggal Retanning']):
-        end_ret = row['Tanggal Bongkar Retanning'] if pd.notna(row['Tanggal Bongkar Retanning']) else row['Tanggal Retanning'] + pd.Timedelta(days=1)
-        if end_ret <= row['Tanggal Retanning']:
-            end_ret = row['Tanggal Retanning'] + pd.Timedelta(days=1)
-        gantt_rows.append(dict(PO=label_po, Proses="1. Retanning", Mulai=row['Tanggal Retanning'], Selesai=end_ret))
-        
-    # Tahap 2: Pilling Retanning
-    if pd.notna(row['Tanggal Pilling Retanning']):
-        end_pil = row['Tanggal Hanging'] if (pd.notna(row['Tanggal Hanging']) and row['Tanggal Hanging'] > row['Tanggal Pilling Retanning']) else row['Tanggal Pilling Retanning'] + pd.Timedelta(days=1)
-        gantt_rows.append(dict(PO=label_po, Proses="2. Pilling", Mulai=row['Tanggal Pilling Retanning'], Selesai=end_pil))
-        
-    # Tahap 3: Hanging
-    if pd.notna(row['Tanggal Hanging']):
-        end_hang = row['Tanggal Bongkar Hanging'] if pd.notna(row['Tanggal Bongkar Hanging']) else row['Tanggal Hanging'] + pd.Timedelta(days=1)
-        if end_hang <= row['Tanggal Hanging']:
-            end_hang = row['Tanggal Hanging'] + pd.Timedelta(days=1)
-        gantt_rows.append(dict(PO=label_po, Proses="3. Hanging", Mulai=row['Tanggal Hanging'], Selesai=end_hang))
+    # Bangun peta jadwal harian: schedule[(drum, tanggal)] = (start_dt, list_of_(label, warna))
+    schedule = {}
+    all_dates = []
 
-if gantt_rows:
-    df_gantt = pd.DataFrame(gantt_rows)
-    fig_gantt = px.timeline(
-        df_gantt, x_start="Mulai", x_end="Selesai", y="PO", color="Proses",
-        color_discrete_map={
-            "1. Retanning": "#1f77b4",
-            "2. Pilling": "#ff7f0e",
-            "3. Hanging": "#2ca02c"
-        },
-        height=max(400, jumlah_tampil * 32)
-    )
-    fig_gantt.update_yaxes(autorange="reversed")
-    st.plotly_chart(fig_gantt, use_container_width=True)
+    for _, row in df_drum_src.iterrows():
+        drum = row['Drum_AE']
+        start_dt = row['Tanggal Retanning'].normalize()
+        end_dt = row['Tanggal Bongkar Retanning'].normalize() if pd.notna(row['Tanggal Bongkar Retanning']) else start_dt
+        if end_dt < start_dt:
+            end_dt = start_dt
+
+        warna_str = str(row['Warna']) if pd.notna(row['Warna']) else "-"
+        po_str = str(row['PO']) if pd.notna(row['PO']) else "-"
+        label = f"{warna_str} ({po_str})"
+
+        for d in pd.date_range(start_dt, end_dt, freq='D'):
+            all_dates.append(d)
+            key = (drum, d)
+            if key not in schedule:
+                schedule[key] = (start_dt, [(label, warna_str)])
+            else:
+                prev_start, prev_items = schedule[key]
+                # Jika lot baru mulai pada tanggal ini (start_dt > prev_start), timpa lot lama yang selesai di tanggal ini
+                if start_dt > prev_start:
+                    schedule[key] = (start_dt, [(label, warna_str)])
+                elif start_dt == prev_start:
+                    if (label, warna_str) not in prev_items:
+                        prev_items.append((label, warna_str))
+
+    min_date = min(all_dates).date()
+    max_date = max(all_dates).date()
+
+    col_d1, col_d2 = st.columns(2)
+    with col_d1:
+        tgl_mulai = st.date_input("Dari Tanggal:", value=min_date, min_value=min_date, max_value=max_date)
+    with col_d2:
+        tgl_selesai = st.date_input("Sampai Tanggal:", value=max_date, min_value=min_date, max_value=max_date)
+
+    if tgl_mulai > tgl_selesai:
+        st.warning("Tanggal mulai tidak boleh lebih besar dari tanggal selesai.")
+    else:
+        date_cols = pd.date_range(pd.to_datetime(tgl_mulai), pd.to_datetime(tgl_selesai), freq='D')
+
+        # Bangun tabel HTML Matrix Gantt Chart dengan kolom Drum menempel (sticky) di kiri
+        css = """
+        <style>
+        .gantt-wrapper {
+            width: 100%;
+            overflow-x: auto;
+            max-height: 760px;
+            overflow-y: auto;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            background: #ffffff;
+        }
+        .gantt-table {
+            border-collapse: separate;
+            border-spacing: 0;
+            width: max-content;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 12px;
+        }
+        .gantt-table th, .gantt-table td {
+            border-right: 1px solid #cbd5e1;
+            border-bottom: 1px solid #cbd5e1;
+            padding: 8px 10px;
+            text-align: center;
+            vertical-align: middle;
+        }
+        .gantt-table thead th {
+            position: sticky;
+            top: 0;
+            background: #1e293b;
+            color: #ffffff;
+            font-weight: 600;
+            z-index: 2;
+            min-width: 155px;
+            white-space: nowrap;
+        }
+        .gantt-table thead th.sticky-col {
+            left: 0;
+            z-index: 4;
+            min-width: 105px;
+            background: #0f172a;
+        }
+        .gantt-table tbody td.sticky-col {
+            position: sticky;
+            left: 0;
+            background: #f8fafc;
+            color: #0f172a;
+            font-weight: 700;
+            text-align: left;
+            z-index: 3;
+            min-width: 105px;
+            border-right: 2px solid #94a3b8;
+        }
+        .gantt-cell-filled {
+            font-weight: 600;
+            line-height: 1.35;
+            min-width: 155px;
+            max-width: 185px;
+            word-wrap: break-word;
+        }
+        .gantt-cell-empty {
+            background: #ffffff;
+            color: #cbd5e1;
+            min-width: 155px;
+        }
+        </style>
+        """
+
+        header_cells = '<th class="sticky-col">Drum</th>'
+        for d in date_cols:
+            header_cells += f"<th>{format_tgl_indo(d)}</th>"
+
+        body_rows = ""
+        for drum in DRUM_ORDER:
+            row_html = f'<tr><td class="sticky-col">{html.escape(drum)}</td>'
+            for d in date_cols:
+                entry = schedule.get((drum, d))
+                if entry:
+                    _, items = entry
+                    bg_color, txt_color = warna_to_hex(items[-1][1])
+                    cell_text = " / ".join(html.escape(lbl) for lbl, _ in items)
+                    tooltip = f"{drum} | {format_tgl_indo(d)} | {cell_text}"
+                    row_html += (
+                        f'<td class="gantt-cell-filled" title="{tooltip}" '
+                        f'style="background-color:{bg_color}; color:{txt_color};">{cell_text}</td>'
+                    )
+                else:
+                    row_html += '<td class="gantt-cell-empty">-</td>'
+            row_html += "</tr>"
+            body_rows += row_html
+
+        full_html = f'{css}<div class="gantt-wrapper"><table class="gantt-table"><thead><tr>{header_cells}</tr></thead><tbody>{body_rows}</tbody></table></div>'
+        st.markdown(full_html, unsafe_allow_html=True)
 else:
-    st.info("Tidak ada data tanggal proses pada filter yang dipilih.")
+    st.info("Tidak ada data jadwal Drum Retanning pada filter yang dipilih.")
+
+st.divider()
 
 # Tabel Detail Data
 with st.expander("📋 Lihat Tabel Detail Data WIP"):
