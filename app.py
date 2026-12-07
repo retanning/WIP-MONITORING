@@ -2,11 +2,27 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 import html
+import os
 import re
 
 # --- KONFIGURASI HALAMAN ---
-st.set_page_config(page_title="Dashboard WIP Retanning", layout="wide")
-st.title("📊 Dashboard Inventory Control - WIP Retanning")
+st.set_page_config(page_title="DASHBOARD WIP RETANNING", layout="wide")
+
+# --- HEADER DENGAN GAMBAR & JUDUL ---
+col_logo, col_judul = st.columns([1.2, 6.8], vertical_alignment="center")
+with col_logo:
+    img_path = "Animasi 3D Retanning.png"
+    if os.path.exists(img_path):
+        st.image(img_path, width=130)
+    else:
+        st.warning(f"File '{img_path}' tidak ditemukan di repository.")
+with col_judul:
+    st.markdown(
+        "<h1 style='margin: 0; padding: 0; letter-spacing: 0.5px;'>DASHBOARD WIP RETANNING</h1>",
+        unsafe_allow_html=True
+    )
+
+st.divider()
 
 # --- KONEKSI LANGSUNG KE GOOGLE SHEETS (AMBIL SEMUA BARIS) ---
 SHEET_ID = "1vdi-eF27WHpqUUTIJOvShgQAEPssuAG87pCaOnnQ31Y"
@@ -200,9 +216,9 @@ if sel_plan:
     df_filtered = df_filtered[df_filtered['Status Planning'].isin(sel_plan)]
 
 # ==========================================
-# 1. KARTU RINGKASAN KPI (PALET #4E8D9C & #85C79A + BORDER)
+# 1. DATA WIP (PALET #4E8D9C & #85C79A + BORDER)
 # ==========================================
-st.subheader("📌 Ringkasan Utama (KPI)")
+st.subheader("📌 Data WIP")
 
 def render_kpi_card(label, value, border_hex, bg_rgba, accent_hex):
     return f"""
