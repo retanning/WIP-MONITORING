@@ -18,7 +18,7 @@ if os.path.exists(img_path):
         f"""
         <div style="width: 100%; margin-bottom: 14px;">
             <img src="data:image/png;base64,{img_base64}"
-                 style="width: 100%; height: 250px; object-fit: cover; object-position: center 20%;
+                 style="width: 100%; height: 250px; object-fit: cover; object-position: center 8%;
                         border-radius: 12px; border: 2px solid #4E8D9C;
                         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);" />
         </div>
