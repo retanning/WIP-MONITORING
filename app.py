@@ -27,6 +27,11 @@ st.markdown(
         background-color: #4E8D9C !important;
         color: #ffffff !important;
     }
+    /* Merapikan jarak label filter agar 1 baris tetap proporsional */
+    div[data-testid="stMultiSelect"] label p {
+        font-size: 13px !important;
+        font-weight: 600 !important;
+    }
     </style>
     """,
     unsafe_allow_html=True
@@ -70,7 +75,20 @@ BULAN_INDO = {
     9: "September", 10: "Oktober", 11: "November", 12: "Desember"
 }
 
-URUTAN_BULAN_SINGKAT = ["Jan", "Feb", "Mar", "Apr", "Mei", "May", "Jun", "Jul", "Agu", "Ags", "Aug", "Sep", "Okt", "Oct", "Nov", "Des", "Dec"]
+URUTAN_BULAN_SINGKAT = [
+    "Jan", "January", "Januari",
+    "Feb", "February", "Februari",
+    "Mar", "March", "Maret",
+    "Apr", "April",
+    "Mei", "May",
+    "Jun", "June", "Juni",
+    "Jul", "July", "Juli",
+    "Agu", "Ags", "Aug", "August", "Agustus",
+    "Sep", "September",
+    "Okt", "Oct", "October", "Oktober",
+    "Nov", "November",
+    "Des", "Dec", "December", "Desember"
+]
 
 PALETTE_PO = [
     ("#DBEAFE", "#1E3A8A"), ("#FEF3C7", "#78350F"), ("#DCFCE7", "#14532D"),
@@ -238,11 +256,20 @@ def load_data_hasil():
         return None
     df.columns = df.columns.str.strip()
 
+    # Ambil Kolom AF (index ke-31, header 'Month') sebagai acuan Bulan utama
+    if df.shape[1] > 31:
+        bulan_af = df.iloc[:, 31].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
+        bulan_af[bulan_af.isin(['nan', 'None', '<NA>', ''])] = pd.NA
+        df['Bulan_AF'] = bulan_af
+        df['Bulan'] = bulan_af
+    else:
+        df['Bulan_AF'] = df['Bulan'] if 'Bulan' in df.columns else pd.NA
+
     # Hapus baris subtotal/total di baris ke-2 (yang kolom Lot & Artikel-nya kosong)
     df = df[df['Lot'].notna() | df['Artikel'].notna()].copy()
 
     text_cols = [
-        'Tahun', 'Bulan', 'Week', 'Lot', 'Code', 'Lot Pecahan',
+        'Tahun', 'Bulan', 'Bulan_AF', 'Week', 'Lot', 'Code', 'Lot Pecahan',
         'Artikel', 'Artikel Tanpa Origin', 'Origin', 'Jenis',
         'Finish Grade', 'Drum', 'Operator I', 'Operator II', 'Jenis PO', 'Lokasi'
     ]
@@ -333,7 +360,6 @@ if menu_pilihan == "1. WIP Produksi":
     if sel_plan:
         df_filtered = df_filtered[df_filtered['Status Planning'].isin(sel_plan)]
 
-    # Render angka Scorecard Data WIP di posisi atas sesuai hasil filter
     with kpi_placeholder:
         c1, c2, c3, c4 = st.columns(4)
         with c1:
@@ -563,7 +589,7 @@ if menu_pilihan == "1. WIP Produksi":
 
 
 # ==============================================================================
-# HALAMAN 2: HASIL PRODUKSI (SHEET 'Retanning')
+# HALAMAN 2: HASIL PRODUKSI (SHEET 'Retanning' - BULAN DARI KOLOM AF)
 # ==============================================================================
 elif menu_pilihan == "2. Hasil Produksi":
     render_header("DASHBOARD HASIL PRODUKSI RETANNING")
@@ -584,7 +610,7 @@ elif menu_pilihan == "2. Hasil Produksi":
 
     st.write("")
 
-    # --- FILTER DATA HASIL PRODUKSI (DI BAWAH SCORECARD DENGAN PALET YANG SAMA) ---
+    # --- FILTER DATA HASIL PRODUKSI (1 BARIS PENUH DENGAN PALET #4E8D9C & #85C79A) ---
     with st.container(border=True):
         st.markdown(
             "<div style='font-size:15px; font-weight:700; color:#4E8D9C; margin-bottom:8px;'>"
@@ -592,37 +618,40 @@ elif menu_pilihan == "2. Hasil Produksi":
             "(Kosongkan untuk menampilkan semua data)</span></div>",
             unsafe_allow_html=True
         )
-        hf1, hf2, hf3, hf4 = st.columns(4)
+        # 7 filter dalam 1 baris dengan lebar proporsional
+        hf1, hf2, hf3, hf4, hf5, hf6, hf7 = st.columns([0.85, 0.85, 0.8, 1.25, 1.55, 0.9, 0.9])
+
         with hf1:
             tahun_list = sorted(df_hasil['Tahun'].dropna().unique(), reverse=True)
-            sel_tahun = st.multiselect("Tahun", options=tahun_list, default=[], placeholder="Pilih Tahun...")
+            sel_tahun = st.multiselect("Tahun", options=tahun_list, default=[], placeholder="Semua")
         with hf2:
-            bulan_raw = df_hasil['Bulan'].dropna().unique().tolist()
+            bulan_raw = df_hasil['Bulan_AF'].dropna().unique().tolist()
             bulan_list = sorted(bulan_raw, key=lambda x: URUTAN_BULAN_SINGKAT.index(x) if x in URUTAN_BULAN_SINGKAT else 99)
-            sel_bulan = st.multiselect("Bulan", options=bulan_list, default=[], placeholder="Pilih Bulan...")
+            sel_bulan = st.multiselect("Bulan", options=bulan_list, default=[], placeholder="Semua")
         with hf3:
-            lot_list = sorted(df_hasil['Lot'].dropna().unique())
-            sel_lot = st.multiselect("Cari / Pilih Nomor Lot", options=lot_list, default=[], placeholder="Ketik atau pilih Lot...")
+            week_raw = df_hasil['Week'].dropna().unique().tolist()
+            week_list = sorted(week_raw, key=lambda x: (0, int(float(x))) if x.replace('.', '', 1).isdigit() else (1, x))
+            sel_week = st.multiselect("Week", options=week_list, default=[], placeholder="Semua")
         with hf4:
-            art_h_list = sorted(df_hasil['Artikel'].dropna().unique())
-            sel_art_h = st.multiselect("Artikel", options=art_h_list, default=[], placeholder="Ketik atau pilih Artikel...")
-
-        hf5, hf6, hf7, _ = st.columns(4)
+            lot_list = sorted(df_hasil['Lot'].dropna().unique())
+            sel_lot = st.multiselect("Lot", options=lot_list, default=[], placeholder="Cari Lot...")
         with hf5:
-            orig_h_list = sorted(df_hasil['Origin'].dropna().unique())
-            sel_orig_h = st.multiselect("Origin", options=orig_h_list, default=[], placeholder="Pilih Origin...")
+            art_h_list = sorted(df_hasil['Artikel'].dropna().unique())
+            sel_art_h = st.multiselect("Artikel", options=art_h_list, default=[], placeholder="Cari Artikel...")
         with hf6:
-            jenis_list = sorted(df_hasil['Jenis'].dropna().unique())
-            sel_jenis = st.multiselect("Jenis (Goat / Sheep)", options=jenis_list, default=[], placeholder="Pilih Jenis...")
+            orig_h_list = sorted(df_hasil['Origin'].dropna().unique())
+            sel_orig_h = st.multiselect("Origin", options=orig_h_list, default=[], placeholder="Semua")
         with hf7:
-            drum_h_list = sorted(df_hasil['Drum'].dropna().unique())
-            sel_drum_h = st.multiselect("Drum", options=drum_h_list, default=[], placeholder="Pilih Drum...")
+            jenis_list = sorted(df_hasil['Jenis'].dropna().unique())
+            sel_jenis = st.multiselect("Jenis", options=jenis_list, default=[], placeholder="Semua")
 
     df_h_filtered = df_hasil.copy()
     if sel_tahun:
         df_h_filtered = df_h_filtered[df_h_filtered['Tahun'].isin(sel_tahun)]
     if sel_bulan:
-        df_h_filtered = df_h_filtered[df_h_filtered['Bulan'].isin(sel_bulan)]
+        df_h_filtered = df_h_filtered[df_h_filtered['Bulan_AF'].isin(sel_bulan)]
+    if sel_week:
+        df_h_filtered = df_h_filtered[df_h_filtered['Week'].isin(sel_week)]
     if sel_lot:
         df_h_filtered = df_h_filtered[df_h_filtered['Lot'].isin(sel_lot)]
     if sel_art_h:
@@ -631,8 +660,6 @@ elif menu_pilihan == "2. Hasil Produksi":
         df_h_filtered = df_h_filtered[df_h_filtered['Origin'].isin(sel_orig_h)]
     if sel_jenis:
         df_h_filtered = df_h_filtered[df_h_filtered['Jenis'].isin(sel_jenis)]
-    if sel_drum_h:
-        df_h_filtered = df_h_filtered[df_h_filtered['Drum'].isin(sel_drum_h)]
 
     with kpi_hasil_placeholder:
         hc1, hc2, hc3, hc4 = st.columns(4)
@@ -654,8 +681,9 @@ elif menu_pilihan == "2. Hasil Produksi":
 
     with g_kiri:
         st.markdown("**Total Sqft per Bulan**")
-        if not df_h_filtered.empty and 'Bulan' in df_h_filtered.columns:
-            bulanan = df_h_filtered.groupby('Bulan', as_index=False)['Sqft'].sum()
+        if not df_h_filtered.empty and df_h_filtered['Bulan_AF'].notna().any():
+            bulanan = df_h_filtered[df_h_filtered['Bulan_AF'].notna()].groupby('Bulan_AF', as_index=False)['Sqft'].sum()
+            bulanan = bulanan.rename(columns={'Bulan_AF': 'Bulan'})
             bulanan['urutan'] = bulanan['Bulan'].apply(lambda x: URUTAN_BULAN_SINGKAT.index(x) if x in URUTAN_BULAN_SINGKAT else 99)
             bulanan = bulanan.sort_values('urutan')
             fig_bln = px.bar(
@@ -692,13 +720,16 @@ elif menu_pilihan == "2. Hasil Produksi":
 
     # --- 3. TABEL DETAIL HASIL PRODUKSI ---
     st.subheader("📋 Tabel Data Hasil Produksi (Retanning)")
+    df_tabel_hasil = df_h_filtered.copy()
+    df_tabel_hasil['Bulan'] = df_tabel_hasil['Bulan_AF']
+
     kolom_utama_hasil = [
-        'Tahun', 'Bulan', 'Tanggal Proses', 'Tanggal Bongkar', 'Lot',
+        'Tahun', 'Bulan', 'Week', 'Tanggal Proses', 'Tanggal Bongkar', 'Lot',
         'Artikel', 'Origin', 'Jenis', 'Lembar', 'Sqft', 'Finish Grade', 'Drum'
     ]
-    kolom_hasil_ada = [c for c in kolom_utama_hasil if c in df_h_filtered.columns]
+    kolom_hasil_ada = [c for c in kolom_utama_hasil if c in df_tabel_hasil.columns]
     st.dataframe(
-        df_h_filtered[kolom_hasil_ada],
+        df_tabel_hasil[kolom_hasil_ada],
         use_container_width=True,
         height=460,
         hide_index=True,
@@ -711,4 +742,4 @@ elif menu_pilihan == "2. Hasil Produksi":
     )
 
     with st.expander("📂 Lihat Seluruh Kolom Lengkap (Master Data Retanning)"):
-        st.dataframe(df_h_filtered, use_container_width=True)
+        st.dataframe(df_h_filtered.drop(columns=['Bulan_AF'], errors='ignore'), use_container_width=True)
