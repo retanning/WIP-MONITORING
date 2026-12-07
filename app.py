@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+import base64
 import html
 import os
 import re
@@ -8,19 +9,28 @@ import re
 # --- KONFIGURASI HALAMAN ---
 st.set_page_config(page_title="DASHBOARD WIP RETANNING", layout="wide")
 
-# --- HEADER DENGAN GAMBAR & JUDUL ---
-col_logo, col_judul = st.columns([1.2, 6.8], vertical_alignment="center")
-with col_logo:
-    img_path = "Animasi 3D Retanning.png"
-    if os.path.exists(img_path):
-        st.image(img_path, width=130)
-    else:
-        st.warning(f"File '{img_path}' tidak ditemukan di repository.")
-with col_judul:
+# --- HEADER COVER BANNER & JUDUL DI BAWAHNYA ---
+img_path = "Animasi 3D Retanning.png"
+if os.path.exists(img_path):
+    with open(img_path, "rb") as f:
+        img_base64 = base64.b64encode(f.read()).decode("utf-8")
     st.markdown(
-        "<h1 style='margin: 0; padding: 0; letter-spacing: 0.5px;'>DASHBOARD WIP RETANNING</h1>",
+        f"""
+        <div style="width: 100%; margin-bottom: 14px;">
+            <img src="data:image/png;base64,{img_base64}"
+                 style="width: 100%; height: 220px; object-fit: cover; border-radius: 12px;
+                        border: 2px solid #4E8D9C; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);" />
+        </div>
+        """,
         unsafe_allow_html=True
     )
+else:
+    st.warning(f"File '{img_path}' tidak ditemukan di repository.")
+
+st.markdown(
+    "<h1 style='margin: 0 0 6px 0; padding: 0; letter-spacing: 0.6px;'>DASHBOARD WIP RETANNING</h1>",
+    unsafe_allow_html=True
+)
 
 st.divider()
 
