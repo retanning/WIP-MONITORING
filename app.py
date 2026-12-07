@@ -7,38 +7,49 @@ import os
 import re
 
 # --- KONFIGURASI HALAMAN ---
-st.set_page_config(page_title="DASHBOARD WIP RETANNING", layout="wide")
+st.set_page_config(page_title="DASHBOARD RETANNING", layout="wide")
 
-# --- HEADER COVER BANNER & JUDUL DI BAWAHNYA ---
-img_path = "Animasi 3D Retanning.png"
-if os.path.exists(img_path):
-    with open(img_path, "rb") as f:
-        img_base64 = base64.b64encode(f.read()).decode("utf-8")
-    st.markdown(
-        f"""
-        <div style="width: 100%; margin-bottom: 14px;">
-            <img src="data:image/png;base64,{img_base64}"
-                 style="width: 100%; height: 250px; object-fit: cover; object-position: center 8%;
-                        border-radius: 12px; border: 2px solid #4E8D9C;
-                        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);" />
-        </div>
-        """,
-        unsafe_allow_html=True
-    )
-else:
-    st.warning(f"File '{img_path}' tidak ditemukan di repository.")
-
+# --- CSS GLOBAL UNTUK PALET #4E8D9C & #85C79A ---
 st.markdown(
-    "<h1 style='margin: 0 0 6px 0; padding: 0; letter-spacing: 0.6px;'>DASHBOARD WIP RETANNING</h1>",
+    """
+    <style>
+    /* Styling kotak filter berbingkai agar selaras dengan scorecard #4E8D9C & #85C79A */
+    div[data-testid="stVerticalBlockBorderWrapper"] {
+        border: 2px solid #4E8D9C !important;
+        border-left: 7px solid #85C79A !important;
+        background-color: rgba(78, 141, 156, 0.07) !important;
+        border-radius: 10px !important;
+        padding: 12px 16px !important;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06) !important;
+    }
+    /* Warna tag pilihan multiselect */
+    span[data-baseweb="tag"] {
+        background-color: #4E8D9C !important;
+        color: #ffffff !important;
+    }
+    </style>
+    """,
     unsafe_allow_html=True
 )
 
-st.divider()
+# --- SIDEBAR MENU NAVIGASI ---
+st.sidebar.markdown("## 📂 Menu Dashboard")
+menu_pilihan = st.sidebar.radio(
+    "Pilih Halaman:",
+    options=["1. WIP Produksi", "2. Hasil Produksi"],
+    index=0
+)
+st.sidebar.divider()
+st.sidebar.caption("Divisi Tannery • Monitoring Produksi Retanning")
 
-# --- KONEKSI LANGSUNG KE GOOGLE SHEETS (AMBIL SEMUA BARIS) ---
-SHEET_ID = "1vdi-eF27WHpqUUTIJOvShgQAEPssuAG87pCaOnnQ31Y"
-GID = "0"
-url = f"https://docs.google.com/spreadsheets/d/{SHEET_ID}/export?format=csv&gid={GID}"
+# --- KONSTANTA SUMBER DATA GOOGLE SHEETS ---
+SHEET_ID_WIP = "1vdi-eF27WHpqUUTIJOvShgQAEPssuAG87pCaOnnQ31Y"
+GID_WIP = "0"
+url_wip = f"https://docs.google.com/spreadsheets/d/{SHEET_ID_WIP}/export?format=csv&gid={GID_WIP}"
+
+SHEET_ID_HASIL = "12GAm9i3e0cKmBkQAWo4BtFIdQMbCFrftQNU-nllRMec"
+GID_HASIL = "0"  # Tab 'Retanning'
+url_hasil = f"https://docs.google.com/spreadsheets/d/{SHEET_ID_HASIL}/export?format=csv&gid={GID_HASIL}"
 
 DRUM_ORDER = [
     "Drum 1", "Drum 2", "Drum 3", "Drum 4", "Drum 5", "Drum 6",
@@ -59,12 +70,7 @@ BULAN_INDO = {
     9: "September", 10: "Oktober", 11: "November", 12: "Desember"
 }
 
-def format_tgl_indo(dt, multiline=False):
-    hari = HARI_INDO[dt.weekday()]
-    tgl = f"{dt.day} {BULAN_INDO[dt.month]} {dt.year}"
-    if multiline:
-        return f"<span style='font-size:11px; color:#93c5fd;'>{hari}</span><br>{tgl}"
-    return f"{hari}, {tgl}"
+URUTAN_BULAN_SINGKAT = ["Jan", "Feb", "Mar", "Apr", "Mei", "May", "Jun", "Jul", "Agu", "Ags", "Aug", "Sep", "Okt", "Oct", "Nov", "Des", "Dec"]
 
 PALETTE_PO = [
     ("#DBEAFE", "#1E3A8A"), ("#FEF3C7", "#78350F"), ("#DCFCE7", "#14532D"),
@@ -74,6 +80,13 @@ PALETTE_PO = [
     ("#FEF9C3", "#713F12"), ("#E2E8F0", "#0F172A"), ("#D1FAE5", "#064E3B"),
     ("#FFE4E6", "#881337")
 ]
+
+def format_tgl_indo(dt, multiline=False):
+    hari = HARI_INDO[dt.weekday()]
+    tgl = f"{dt.day} {BULAN_INDO[dt.month]} {dt.year}"
+    if multiline:
+        return f"<span style='font-size:11px; color:#93c5fd;'>{hari}</span><br>{tgl}"
+    return f"{hari}, {tgl}"
 
 def parse_indo_number(val):
     if pd.isna(val):
@@ -102,10 +115,12 @@ def parse_indo_number(val):
 
 def parse_indo_date(series, default_year=2026):
     bulan_map = {
-        r'\bMei\b': 'May', r'\bAgu\b': 'Aug', r'\bAgs\b': 'Aug',
-        r'\bOkt\b': 'Oct', r'\bDes\b': 'Dec', r'\bJan\b': 'Jan',
-        r'\bFeb\b': 'Feb', r'\bMar\b': 'Mar', r'\bApr\b': 'Apr',
-        r'\bJun\b': 'Jun', r'\bJul\b': 'Jul', r'\bSep\b': 'Sep'
+        r'\bJanuari\b': 'Jan', r'\bFebruari\b': 'Feb', r'\bMaret\b': 'Mar',
+        r'\bApril\b': 'Apr', r'\bMei\b': 'May', r'\bJuni\b': 'Jun',
+        r'\bJuli\b': 'Jul', r'\bAgustus\b': 'Aug', r'\bAgu\b': 'Aug',
+        r'\bAgs\b': 'Aug', r'\bSeptember\b': 'Sep', r'\bOktober\b': 'Oct',
+        r'\bOkt\b': 'Oct', r'\bNovember\b': 'Nov', r'\bDesember\b': 'Dec',
+        r'\bDes\b': 'Dec'
     }
 
     def convert_one(raw_val):
@@ -131,105 +146,27 @@ def parse_indo_date(series, default_year=2026):
 
     return series.apply(convert_one)
 
-@st.cache_data(ttl=60)
-def load_data():
-    df = pd.read_csv(url, dtype=str)
-    
-    if any("<!DOCTYPE html>" in str(col) or "<html" in str(col) for col in df.columns):
-        return None
-        
-    df.columns = df.columns.str.strip()
-    
-    # Ambil Kolom AE (index ke-30) secara langsung untuk jadwal Drum Retanning
-    if df.shape[1] > 30:
-        df['Drum_AE'] = df.iloc[:, 30].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
-        df.loc[df['Drum_AE'].isin(['nan', 'None', '<NA>', '']), 'Drum_AE'] = pd.NA
-    else:
-        df['Drum_AE'] = pd.NA
-    
-    # Hapus baris total/filter di baris ke-2 (yang kolom WIP & Article-nya kosong)
-    df = df[df['WIP'].notna() | df['Article'].notna()].copy()
-    
-    # Bersihkan spasi berlebih pada kolom teks agar filter rapi
-    text_cols = ['PO', 'Warna', 'Origin', 'Grade', 'Article', 'Status Planning', 'Posisi', 'WIP', 'Status Produksi']
-    for col in text_cols:
-        if col in df.columns:
-            df[col] = df[col].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
-            df.loc[df[col].isin(['nan', 'None', '<NA>', '']), col] = pd.NA
-    
-    # Bersihkan tipe data angka
-    for col in ['Lembar', 'Sqft', 'LD Stock']:
-        if col in df.columns:
-            df[col] = df[col].apply(parse_indo_number)
-            
-    # Bersihkan tipe data tanggal proses
-    date_cols = [
-        'Tanggal Retanning', 'Tanggal Bongkar Retanning',
-        'Tanggal Pilling Retanning', 'Tanggal Hanging', 'Tanggal Bongkar Hanging'
-    ]
-    for col in date_cols:
-        if col in df.columns:
-            df[col] = parse_indo_date(df[col])
-            
-    return df
-
-try:
-    df = load_data()
-except Exception as e:
-    st.error(f"Gagal membaca data dari Google Sheets: {e}")
-    st.stop()
-
-if df is None or df.empty:
-    st.warning("⚠️ Data belum terbaca. Pastikan akses Google Sheets diatur ke **Anyone with the link (Viewer)**.")
-    st.stop()
-
-# ==========================================
-# FILTER INTERAKTIF (KOSONG = TAMPIL SEMUA)
-# ==========================================
-st.sidebar.header("🔍 Filter Data")
-st.sidebar.caption("Klik atau ketik untuk mencari. Biarkan kosong untuk menampilkan semua data.")
-
-po_list = sorted(df['PO'].dropna().unique())
-sel_po = st.sidebar.multiselect("Cari / Pilih Nomor PO", options=po_list, default=[], placeholder="Ketik atau pilih Nomor PO...")
-
-wip_list = sorted(df['WIP'].dropna().unique())
-sel_wip = st.sidebar.multiselect("Status WIP", options=wip_list, default=[], placeholder="Pilih Status WIP...")
-
-art_list = sorted(df['Article'].dropna().unique())
-sel_art = st.sidebar.multiselect("Article", options=art_list, default=[], placeholder="Pilih Article...")
-
-warna_list = sorted(df['Warna'].dropna().unique())
-sel_warna = st.sidebar.multiselect("Warna", options=warna_list, default=[], placeholder="Ketik atau pilih Warna...")
-
-origin_list = sorted(df['Origin'].dropna().unique())
-sel_origin = st.sidebar.multiselect("Origin", options=origin_list, default=[], placeholder="Pilih Origin...")
-
-grade_list = sorted(df['Grade'].dropna().unique())
-sel_grade = st.sidebar.multiselect("Grade", options=grade_list, default=[], placeholder="Pilih Grade...")
-
-plan_list = sorted(df['Status Planning'].dropna().unique())
-sel_plan = st.sidebar.multiselect("Status Planning", options=plan_list, default=[], placeholder="Pilih Status Planning...")
-
-df_filtered = df.copy()
-if sel_po:
-    df_filtered = df_filtered[df_filtered['PO'].isin(sel_po)]
-if sel_wip:
-    df_filtered = df_filtered[df_filtered['WIP'].isin(sel_wip)]
-if sel_art:
-    df_filtered = df_filtered[df_filtered['Article'].isin(sel_art)]
-if sel_warna:
-    df_filtered = df_filtered[df_filtered['Warna'].isin(sel_warna)]
-if sel_origin:
-    df_filtered = df_filtered[df_filtered['Origin'].isin(sel_origin)]
-if sel_grade:
-    df_filtered = df_filtered[df_filtered['Grade'].isin(sel_grade)]
-if sel_plan:
-    df_filtered = df_filtered[df_filtered['Status Planning'].isin(sel_plan)]
-
-# ==========================================
-# 1. DATA WIP (PALET #4E8D9C & #85C79A + BORDER)
-# ==========================================
-st.subheader("📌 Data WIP")
+def render_header(judul_halaman):
+    img_path = "Animasi 3D Retanning.png"
+    if os.path.exists(img_path):
+        with open(img_path, "rb") as f:
+            img_base64 = base64.b64encode(f.read()).decode("utf-8")
+        st.markdown(
+            f"""
+            <div style="width: 100%; margin-bottom: 14px;">
+                <img src="data:image/png;base64,{img_base64}"
+                     style="width: 100%; height: 250px; object-fit: cover; object-position: center 8%;
+                            border-radius: 12px; border: 2px solid #4E8D9C;
+                            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);" />
+            </div>
+            """,
+            unsafe_allow_html=True
+        )
+    st.markdown(
+        f"<h1 style='margin: 0 0 6px 0; padding: 0; letter-spacing: 0.6px;'>{judul_halaman}</h1>",
+        unsafe_allow_html=True
+    )
+    st.divider()
 
 def render_kpi_card(label, value, border_hex, bg_rgba, accent_hex):
     return f"""
@@ -258,280 +195,520 @@ def render_kpi_card(label, value, border_hex, bg_rgba, accent_hex):
     </div>
     """
 
-c1, c2, c3, c4 = st.columns(4)
+@st.cache_data(ttl=60)
+def load_data_wip():
+    df = pd.read_csv(url_wip, dtype=str)
+    if any("<!DOCTYPE html>" in str(col) or "<html" in str(col) for col in df.columns):
+        return None
+    df.columns = df.columns.str.strip()
 
-with c1:
-    st.markdown(
-        render_kpi_card(
-            "Total Lot / PO",
-            f"{len(df_filtered):,}",
-            border_hex="#4E8D9C",
-            bg_rgba="rgba(78, 141, 156, 0.14)",
-            accent_hex="#4E8D9C"
-        ),
-        unsafe_allow_html=True
-    )
-
-with c2:
-    st.markdown(
-        render_kpi_card(
-            "Total Lembar",
-            f"{df_filtered['Lembar'].sum():,.0f}",
-            border_hex="#85C79A",
-            bg_rgba="rgba(133, 199, 154, 0.14)",
-            accent_hex="#85C79A"
-        ),
-        unsafe_allow_html=True
-    )
-
-with c3:
-    st.markdown(
-        render_kpi_card(
-            "Total Sqft",
-            f"{df_filtered['Sqft'].sum():,.0f}",
-            border_hex="#4E8D9C",
-            bg_rgba="rgba(78, 141, 156, 0.14)",
-            accent_hex="#4E8D9C"
-        ),
-        unsafe_allow_html=True
-    )
-
-with c4:
-    ld_val = f"{df_filtered['LD Stock'].mean():.1f} Hari" if not df_filtered.empty else "0.0 Hari"
-    st.markdown(
-        render_kpi_card(
-            "Rata-rata LD Stock",
-            ld_val,
-            border_hex="#85C79A",
-            bg_rgba="rgba(133, 199, 154, 0.14)",
-            accent_hex="#85C79A"
-        ),
-        unsafe_allow_html=True
-    )
-
-st.divider()
-
-# ==========================================
-# 2. MONITORING STATUS PRODUKSI & WIP
-# ==========================================
-st.subheader("🏭 Monitoring Status Produksi & WIP")
-
-df_wip_retanning = df_filtered[
-    (df_filtered['Posisi'].fillna('').astype(str).str.upper() == 'RETANNING') &
-    (df_filtered['WIP'].fillna('').astype(str).str.upper() != 'SELESAI') &
-    (df_filtered['WIP'].notna())
-].copy()
-
-col_kiri, col_kanan = st.columns(2)
-
-with col_kiri:
-    st.markdown("**Jumlah Lot / PO Aktif di Posisi RETANNING (Tanpa 'Selesai')**")
-    wip_summary = df_wip_retanning.groupby('WIP', as_index=False).agg(
-        Jumlah_PO=('PO', 'count'),
-        Total_Sqft=('Sqft', 'sum')
-    ).sort_values('Jumlah_PO', ascending=False)
-    
-    if not wip_summary.empty:
-        fig_wip = px.bar(
-            wip_summary, x='WIP', y='Jumlah_PO', color='WIP',
-            text='Jumlah_PO',
-            height=420
-        )
-        fig_wip.update_traces(textposition='outside')
-        fig_wip.update_layout(margin=dict(t=20, b=20, l=10, r=10), showlegend=False)
-        st.plotly_chart(fig_wip, use_container_width=True)
+    if df.shape[1] > 30:
+        df['Drum_AE'] = df.iloc[:, 30].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
+        df.loc[df['Drum_AE'].isin(['nan', 'None', '<NA>', '']), 'Drum_AE'] = pd.NA
     else:
-        st.info("Tidak ada lot aktif di posisi RETANNING pada filter yang dipilih.")
+        df['Drum_AE'] = pd.NA
 
-with col_kanan:
-    st.markdown(f"**Daftar Lot Produksi Aktif ({len(df_wip_retanning):,} Lot)**")
-    if not df_wip_retanning.empty:
-        kolom_tampil = ['PO', 'WIP', 'Article', 'Warna', 'Grade', 'Lembar', 'Sqft', 'LD Stock']
-        kolom_ada = [c for c in kolom_tampil if c in df_wip_retanning.columns]
-        
-        df_tabel_aktif = df_wip_retanning[kolom_ada].sort_values(['WIP', 'PO'])
-        st.dataframe(
-            df_tabel_aktif,
-            use_container_width=True,
-            height=420,
-            hide_index=True,
-            column_config={
-                "Lembar": st.column_config.NumberColumn("Lembar", format="%,.0f"),
-                "Sqft": st.column_config.NumberColumn("Sqft", format="%,.2f"),
-                "LD Stock": st.column_config.NumberColumn("LD Stock (Hari)", format="%.0f"),
-            }
+    # Lewati baris total di baris ke-2
+    df = df[df['WIP'].notna() | df['Article'].notna()].copy()
+
+    text_cols = ['PO', 'Warna', 'Origin', 'Grade', 'Article', 'Status Planning', 'Posisi', 'WIP', 'Status Produksi']
+    for col in text_cols:
+        if col in df.columns:
+            df[col] = df[col].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
+            df.loc[df[col].isin(['nan', 'None', '<NA>', '']), col] = pd.NA
+
+    for col in ['Lembar', 'Sqft', 'LD Stock']:
+        if col in df.columns:
+            df[col] = df[col].apply(parse_indo_number)
+
+    date_cols = [
+        'Tanggal Retanning', 'Tanggal Bongkar Retanning',
+        'Tanggal Pilling Retanning', 'Tanggal Hanging', 'Tanggal Bongkar Hanging'
+    ]
+    for col in date_cols:
+        if col in df.columns:
+            df[col] = parse_indo_date(df[col])
+
+    return df
+
+@st.cache_data(ttl=60)
+def load_data_hasil():
+    df = pd.read_csv(url_hasil, dtype=str)
+    if any("<!DOCTYPE html>" in str(col) or "<html" in str(col) for col in df.columns):
+        return None
+    df.columns = df.columns.str.strip()
+
+    # Hapus baris subtotal/total di baris ke-2 (yang kolom Lot & Artikel-nya kosong)
+    df = df[df['Lot'].notna() | df['Artikel'].notna()].copy()
+
+    text_cols = [
+        'Tahun', 'Bulan', 'Week', 'Lot', 'Code', 'Lot Pecahan',
+        'Artikel', 'Artikel Tanpa Origin', 'Origin', 'Jenis',
+        'Finish Grade', 'Drum', 'Operator I', 'Operator II', 'Jenis PO', 'Lokasi'
+    ]
+    for col in text_cols:
+        if col in df.columns:
+            df[col] = df[col].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
+            df.loc[df[col].isin(['nan', 'None', '<NA>', '']), col] = pd.NA
+
+    for col in ['Lembar', 'Sqft', 'Real Weight', 'Weight']:
+        if col in df.columns:
+            df[col] = df[col].apply(parse_indo_number)
+
+    for col in ['Tanggal Proses', 'Tanggal Bongkar']:
+        if col in df.columns:
+            df[col] = parse_indo_date(df[col])
+
+    return df
+
+
+# ==============================================================================
+# HALAMAN 1: WIP PRODUKSI
+# ==============================================================================
+if menu_pilihan == "1. WIP Produksi":
+    render_header("DASHBOARD WIP RETANNING")
+
+    try:
+        df = load_data_wip()
+    except Exception as e:
+        st.error(f"Gagal membaca data dari Google Sheets: {e}")
+        st.stop()
+
+    if df is None or df.empty:
+        st.warning("⚠️ Data belum terbaca. Pastikan akses Google Sheets diatur ke **Anyone with the link (Viewer)**.")
+        st.stop()
+
+    # --- 1. DATA WIP (SCORECARD PALING ATAS) ---
+    st.subheader("📌 Data WIP")
+    kpi_placeholder = st.container()
+
+    st.write("")
+
+    # --- FILTER DATA DIPINDAHKAN KE BAWAH SCORECARD DENGAN PALET #4E8D9C & #85C79A ---
+    with st.container(border=True):
+        st.markdown(
+            "<div style='font-size:15px; font-weight:700; color:#4E8D9C; margin-bottom:8px;'>"
+            "🔍 FILTER DATA WIP <span style='font-size:12px; font-weight:400; color:#85C79A;'>"
+            "(Kosongkan untuk menampilkan semua data)</span></div>",
+            unsafe_allow_html=True
         )
-    else:
-        st.info("Tidak ada daftar lot aktif pada filter yang dipilih.")
+        f_col1, f_col2, f_col3, f_col4 = st.columns(4)
+        with f_col1:
+            po_list = sorted(df['PO'].dropna().unique())
+            sel_po = st.multiselect("Cari / Pilih Nomor PO", options=po_list, default=[], placeholder="Ketik atau pilih PO...")
+        with f_col2:
+            wip_list = sorted(df['WIP'].dropna().unique())
+            sel_wip = st.multiselect("Status WIP", options=wip_list, default=[], placeholder="Pilih Status WIP...")
+        with f_col3:
+            art_list = sorted(df['Article'].dropna().unique())
+            sel_art = st.multiselect("Article", options=art_list, default=[], placeholder="Pilih Article...")
+        with f_col4:
+            warna_list = sorted(df['Warna'].dropna().unique())
+            sel_warna = st.multiselect("Warna", options=warna_list, default=[], placeholder="Ketik atau pilih Warna...")
 
-st.divider()
+        f_col5, f_col6, f_col7, _ = st.columns(4)
+        with f_col5:
+            origin_list = sorted(df['Origin'].dropna().unique())
+            sel_origin = st.multiselect("Origin", options=origin_list, default=[], placeholder="Pilih Origin...")
+        with f_col6:
+            grade_list = sorted(df['Grade'].dropna().unique())
+            sel_grade = st.multiselect("Grade", options=grade_list, default=[], placeholder="Pilih Grade...")
+        with f_col7:
+            plan_list = sorted(df['Status Planning'].dropna().unique())
+            sel_plan = st.multiselect("Status Planning", options=plan_list, default=[], placeholder="Pilih Status Planning...")
 
-# ==========================================
-# 3. TIMELINE JADWAL DRUM RETANNING (GANTT MATRIX)
-# ==========================================
-st.subheader("📅 Timeline Proses Produksi Retanning per Drum")
-st.caption("Jadwal penggunaan Drum berdasarkan Tanggal Retanning hingga Tanggal Bongkar Retanning (warna blok berubah mengikuti pergantian Nomor PO).")
+    df_filtered = df.copy()
+    if sel_po:
+        df_filtered = df_filtered[df_filtered['PO'].isin(sel_po)]
+    if sel_wip:
+        df_filtered = df_filtered[df_filtered['WIP'].isin(sel_wip)]
+    if sel_art:
+        df_filtered = df_filtered[df_filtered['Article'].isin(sel_art)]
+    if sel_warna:
+        df_filtered = df_filtered[df_filtered['Warna'].isin(sel_warna)]
+    if sel_origin:
+        df_filtered = df_filtered[df_filtered['Origin'].isin(sel_origin)]
+    if sel_grade:
+        df_filtered = df_filtered[df_filtered['Grade'].isin(sel_grade)]
+    if sel_plan:
+        df_filtered = df_filtered[df_filtered['Status Planning'].isin(sel_plan)]
 
-df_drum_src = df_filtered[
-    df_filtered['Drum_AE'].isin(DRUM_ORDER) &
-    df_filtered['Tanggal Retanning'].notna()
-].copy()
+    # Render angka Scorecard Data WIP di posisi atas sesuai hasil filter
+    with kpi_placeholder:
+        c1, c2, c3, c4 = st.columns(4)
+        with c1:
+            st.markdown(render_kpi_card("Total Lot / PO", f"{len(df_filtered):,}", "#4E8D9C", "rgba(78, 141, 156, 0.14)", "#4E8D9C"), unsafe_allow_html=True)
+        with c2:
+            st.markdown(render_kpi_card("Total Lembar", f"{df_filtered['Lembar'].sum():,.0f}", "#85C79A", "rgba(133, 199, 154, 0.14)", "#85C79A"), unsafe_allow_html=True)
+        with c3:
+            st.markdown(render_kpi_card("Total Sqft", f"{df_filtered['Sqft'].sum():,.0f}", "#4E8D9C", "rgba(78, 141, 156, 0.14)", "#4E8D9C"), unsafe_allow_html=True)
+        with c4:
+            ld_val = f"{df_filtered['LD Stock'].mean():.1f} Hari" if not df_filtered.empty else "0.0 Hari"
+            st.markdown(render_kpi_card("Rata-rata LD Stock", ld_val, "#85C79A", "rgba(133, 199, 154, 0.14)", "#85C79A"), unsafe_allow_html=True)
 
-if not df_drum_src.empty:
-    df_drum_src['_orig_idx'] = range(len(df_drum_src))
-    df_drum_src = df_drum_src.sort_values(['Tanggal Retanning', '_orig_idx'], ascending=[True, True])
+    st.divider()
 
-    po_color_map = {}
-    for po_val in df_drum_src['PO'].fillna('-').astype(str):
-        if po_val not in po_color_map:
-            po_color_map[po_val] = PALETTE_PO[len(po_color_map) % len(PALETTE_PO)]
+    # --- 2. MONITORING STATUS PRODUKSI & WIP ---
+    st.subheader("🏭 Monitoring Status Produksi & WIP")
+    df_wip_retanning = df_filtered[
+        (df_filtered['Posisi'].fillna('').astype(str).str.upper() == 'RETANNING') &
+        (df_filtered['WIP'].fillna('').astype(str).str.upper() != 'SELESAI') &
+        (df_filtered['WIP'].notna())
+    ].copy()
 
-    schedule = {}
-    all_dates = []
+    col_kiri, col_kanan = st.columns(2)
+    with col_kiri:
+        st.markdown("**Jumlah Lot / PO Aktif di Posisi RETANNING (Tanpa 'Selesai')**")
+        wip_summary = df_wip_retanning.groupby('WIP', as_index=False).agg(
+            Jumlah_PO=('PO', 'count'),
+            Total_Sqft=('Sqft', 'sum')
+        ).sort_values('Jumlah_PO', ascending=False)
 
-    for _, row in df_drum_src.iterrows():
-        drum = row['Drum_AE']
-        start_dt = row['Tanggal Retanning'].normalize()
-        end_dt = row['Tanggal Bongkar Retanning'].normalize() if pd.notna(row['Tanggal Bongkar Retanning']) else start_dt
-        if end_dt < start_dt:
-            end_dt = start_dt
+        if not wip_summary.empty:
+            fig_wip = px.bar(wip_summary, x='WIP', y='Jumlah_PO', color='WIP', text='Jumlah_PO', height=420)
+            fig_wip.update_traces(textposition='outside')
+            fig_wip.update_layout(margin=dict(t=20, b=20, l=10, r=10), showlegend=False)
+            st.plotly_chart(fig_wip, use_container_width=True)
+        else:
+            st.info("Tidak ada lot aktif di posisi RETANNING pada filter yang dipilih.")
 
-        warna_str = str(row['Warna']) if pd.notna(row['Warna']) else "-"
-        po_str = str(row['PO']) if pd.notna(row['PO']) else "-"
-        label = f"{warna_str} ({po_str})"
+    with col_kanan:
+        st.markdown(f"**Daftar Lot Produksi Aktif ({len(df_wip_retanning):,} Lot)**")
+        if not df_wip_retanning.empty:
+            kolom_tampil = ['PO', 'WIP', 'Article', 'Warna', 'Grade', 'Lembar', 'Sqft', 'LD Stock']
+            kolom_ada = [c for c in kolom_tampil if c in df_wip_retanning.columns]
+            df_tabel_aktif = df_wip_retanning[kolom_ada].sort_values(['WIP', 'PO'])
+            st.dataframe(
+                df_tabel_aktif,
+                use_container_width=True,
+                height=420,
+                hide_index=True,
+                column_config={
+                    "Lembar": st.column_config.NumberColumn("Lembar", format="%,.0f"),
+                    "Sqft": st.column_config.NumberColumn("Sqft", format="%,.2f"),
+                    "LD Stock": st.column_config.NumberColumn("LD Stock (Hari)", format="%.0f"),
+                }
+            )
+        else:
+            st.info("Tidak ada daftar lot aktif pada filter yang dipilih.")
 
-        for d in pd.date_range(start_dt, end_dt, freq='D'):
-            all_dates.append(d)
-            key = (drum, d)
-            if key not in schedule:
-                schedule[key] = (start_dt, [(label, po_str)])
-            else:
-                prev_start, prev_items = schedule[key]
-                if start_dt > prev_start:
+    st.divider()
+
+    # --- 3. TIMELINE JADWAL DRUM RETANNING (GANTT MATRIX) ---
+    st.subheader("📅 Timeline Proses Produksi Retanning per Drum")
+    st.caption("Jadwal penggunaan Drum berdasarkan Tanggal Retanning hingga Tanggal Bongkar Retanning (warna blok berubah mengikuti pergantian Nomor PO).")
+
+    df_drum_src = df_filtered[
+        df_filtered['Drum_AE'].isin(DRUM_ORDER) &
+        df_filtered['Tanggal Retanning'].notna()
+    ].copy()
+
+    if not df_drum_src.empty:
+        df_drum_src['_orig_idx'] = range(len(df_drum_src))
+        df_drum_src = df_drum_src.sort_values(['Tanggal Retanning', '_orig_idx'], ascending=[True, True])
+
+        po_color_map = {}
+        for po_val in df_drum_src['PO'].fillna('-').astype(str):
+            if po_val not in po_color_map:
+                po_color_map[po_val] = PALETTE_PO[len(po_color_map) % len(PALETTE_PO)]
+
+        schedule = {}
+        all_dates = []
+
+        for _, row in df_drum_src.iterrows():
+            drum = row['Drum_AE']
+            start_dt = row['Tanggal Retanning'].normalize()
+            end_dt = row['Tanggal Bongkar Retanning'].normalize() if pd.notna(row['Tanggal Bongkar Retanning']) else start_dt
+            if end_dt < start_dt:
+                end_dt = start_dt
+
+            warna_str = str(row['Warna']) if pd.notna(row['Warna']) else "-"
+            po_str = str(row['PO']) if pd.notna(row['PO']) else "-"
+            label = f"{warna_str} ({po_str})"
+
+            for d in pd.date_range(start_dt, end_dt, freq='D'):
+                all_dates.append(d)
+                key = (drum, d)
+                if key not in schedule:
                     schedule[key] = (start_dt, [(label, po_str)])
-                elif start_dt == prev_start:
-                    if (label, po_str) not in prev_items:
-                        prev_items.append((label, po_str))
-
-    min_date = min(all_dates).date()
-    max_date = max(all_dates).date()
-
-    if min_date == max_date:
-        tgl_mulai = min_date
-        tgl_selesai = max_date
-        st.info(f"Menampilkan jadwal untuk tanggal: **{format_tgl_indo(pd.to_datetime(min_date))}**")
-    else:
-        col_d1, col_d2 = st.columns(2)
-        with col_d1:
-            tgl_mulai = st.date_input("Dari Tanggal:", value=min_date, min_value=min_date, max_value=max_date)
-        with col_d2:
-            tgl_selesai = st.date_input("Sampai Tanggal:", value=max_date, min_value=min_date, max_value=max_date)
-
-    if not tgl_mulai or not tgl_selesai:
-        st.warning("Silakan pilih tanggal mulai dan tanggal selesai.")
-    elif tgl_mulai > tgl_selesai:
-        st.warning("Tanggal mulai tidak boleh lebih besar dari tanggal selesai.")
-    else:
-        date_cols = pd.date_range(pd.to_datetime(tgl_mulai), pd.to_datetime(tgl_selesai), freq='D')
-
-        css = """
-        <style>
-        .gantt-wrapper {
-            width: 100%;
-            overflow-x: auto;
-            max-height: 760px;
-            overflow-y: auto;
-            border: 1px solid #cbd5e1;
-            border-radius: 8px;
-            background: #ffffff;
-        }
-        .gantt-table {
-            border-collapse: separate;
-            border-spacing: 0;
-            width: max-content;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            font-size: 12px;
-        }
-        .gantt-table th, .gantt-table td {
-            border-right: 1px solid #cbd5e1;
-            border-bottom: 1px solid #cbd5e1;
-            padding: 8px 10px;
-            text-align: center;
-            vertical-align: middle;
-        }
-        .gantt-table thead th {
-            position: sticky;
-            top: 0;
-            background: #1e293b;
-            color: #ffffff;
-            font-weight: 600;
-            z-index: 2;
-            min-width: 155px;
-            white-space: nowrap;
-            line-height: 1.3;
-        }
-        .gantt-table thead th.sticky-col {
-            left: 0;
-            z-index: 4;
-            min-width: 105px;
-            background: #0f172a;
-        }
-        .gantt-table tbody td.sticky-col {
-            position: sticky;
-            left: 0;
-            background: #f8fafc;
-            color: #0f172a;
-            font-weight: 700;
-            text-align: left;
-            z-index: 3;
-            min-width: 105px;
-            border-right: 2px solid #94a3b8;
-        }
-        .gantt-cell-filled {
-            font-weight: 600;
-            line-height: 1.35;
-            min-width: 155px;
-            max-width: 185px;
-            word-wrap: break-word;
-        }
-        .gantt-cell-empty {
-            background: #ffffff;
-            color: #cbd5e1;
-            min-width: 155px;
-        }
-        </style>
-        """
-
-        header_cells = '<th class="sticky-col">Drum</th>'
-        for d in date_cols:
-            header_cells += f"<th>{format_tgl_indo(d, multiline=True)}</th>"
-
-        body_rows = ""
-        for drum in DRUM_ORDER:
-            row_html = f'<tr><td class="sticky-col">{html.escape(drum)}</td>'
-            for d in date_cols:
-                entry = schedule.get((drum, d))
-                if entry:
-                    _, items = entry
-                    bg_color, txt_color = po_color_map.get(items[-1][1], ("#DBEAFE", "#1E3A8A"))
-                    cell_text = " / ".join(html.escape(lbl) for lbl, _ in items)
-                    tooltip = f"{drum} | {format_tgl_indo(d)} | {cell_text}"
-                    row_html += (
-                        f'<td class="gantt-cell-filled" title="{tooltip}" '
-                        f'style="background-color:{bg_color}; color:{txt_color};">{cell_text}</td>'
-                    )
                 else:
-                    row_html += '<td class="gantt-cell-empty">-</td>'
-            row_html += "</tr>"
-            body_rows += row_html
+                    prev_start, prev_items = schedule[key]
+                    if start_dt > prev_start:
+                        schedule[key] = (start_dt, [(label, po_str)])
+                    elif start_dt == prev_start:
+                        if (label, po_str) not in prev_items:
+                            prev_items.append((label, po_str))
 
-        full_html = f'{css}<div class="gantt-wrapper"><table class="gantt-table"><thead><tr>{header_cells}</tr></thead><tbody>{body_rows}</tbody></table></div>'
-        st.markdown(full_html, unsafe_allow_html=True)
-else:
-    st.info("Tidak ada data jadwal Drum Retanning pada filter yang dipilih.")
+        min_date = min(all_dates).date()
+        max_date = max(all_dates).date()
 
-st.divider()
+        if min_date == max_date:
+            tgl_mulai = min_date
+            tgl_selesai = max_date
+            st.info(f"Menampilkan jadwal untuk tanggal: **{format_tgl_indo(pd.to_datetime(min_date))}**")
+        else:
+            col_d1, col_d2 = st.columns(2)
+            with col_d1:
+                tgl_mulai = st.date_input("Dari Tanggal:", value=min_date, min_value=min_date, max_value=max_date)
+            with col_d2:
+                tgl_selesai = st.date_input("Sampai Tanggal:", value=max_date, min_value=min_date, max_value=max_date)
 
-# Tabel Detail Data
-with st.expander("📋 Lihat Tabel Detail Data WIP"):
-    st.dataframe(df_filtered, use_container_width=True)
+        if not tgl_mulai or not tgl_selesai:
+            st.warning("Silakan pilih tanggal mulai dan tanggal selesai.")
+        elif tgl_mulai > tgl_selesai:
+            st.warning("Tanggal mulai tidak boleh lebih besar dari tanggal selesai.")
+        else:
+            date_cols = pd.date_range(pd.to_datetime(tgl_mulai), pd.to_datetime(tgl_selesai), freq='D')
+
+            css = """
+            <style>
+            .gantt-wrapper {
+                width: 100%;
+                overflow-x: auto;
+                max-height: 760px;
+                overflow-y: auto;
+                border: 1px solid #cbd5e1;
+                border-radius: 8px;
+                background: #ffffff;
+            }
+            .gantt-table {
+                border-collapse: separate;
+                border-spacing: 0;
+                width: max-content;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                font-size: 12px;
+            }
+            .gantt-table th, .gantt-table td {
+                border-right: 1px solid #cbd5e1;
+                border-bottom: 1px solid #cbd5e1;
+                padding: 8px 10px;
+                text-align: center;
+                vertical-align: middle;
+            }
+            .gantt-table thead th {
+                position: sticky;
+                top: 0;
+                background: #1e293b;
+                color: #ffffff;
+                font-weight: 600;
+                z-index: 2;
+                min-width: 155px;
+                white-space: nowrap;
+                line-height: 1.3;
+            }
+            .gantt-table thead th.sticky-col {
+                left: 0;
+                z-index: 4;
+                min-width: 105px;
+                background: #0f172a;
+            }
+            .gantt-table tbody td.sticky-col {
+                position: sticky;
+                left: 0;
+                background: #f8fafc;
+                color: #0f172a;
+                font-weight: 700;
+                text-align: left;
+                z-index: 3;
+                min-width: 105px;
+                border-right: 2px solid #94a3b8;
+            }
+            .gantt-cell-filled {
+                font-weight: 600;
+                line-height: 1.35;
+                min-width: 155px;
+                max-width: 185px;
+                word-wrap: break-word;
+            }
+            .gantt-cell-empty {
+                background: #ffffff;
+                color: #cbd5e1;
+                min-width: 155px;
+            }
+            </style>
+            """
+
+            header_cells = '<th class="sticky-col">Drum</th>'
+            for d in date_cols:
+                header_cells += f"<th>{format_tgl_indo(d, multiline=True)}</th>"
+
+            body_rows = ""
+            for drum in DRUM_ORDER:
+                row_html = f'<tr><td class="sticky-col">{html.escape(drum)}</td>'
+                for d in date_cols:
+                    entry = schedule.get((drum, d))
+                    if entry:
+                        _, items = entry
+                        bg_color, txt_color = po_color_map.get(items[-1][1], ("#DBEAFE", "#1E3A8A"))
+                        cell_text = " / ".join(html.escape(lbl) for lbl, _ in items)
+                        tooltip = f"{drum} | {format_tgl_indo(d)} | {cell_text}"
+                        row_html += (
+                            f'<td class="gantt-cell-filled" title="{tooltip}" '
+                            f'style="background-color:{bg_color}; color:{txt_color};">{cell_text}</td>'
+                        )
+                    else:
+                        row_html += '<td class="gantt-cell-empty">-</td>'
+                row_html += "</tr>"
+                body_rows += row_html
+
+            full_html = f'{css}<div class="gantt-wrapper"><table class="gantt-table"><thead><tr>{header_cells}</tr></thead><tbody>{body_rows}</tbody></table></div>'
+            st.markdown(full_html, unsafe_allow_html=True)
+    else:
+        st.info("Tidak ada data jadwal Drum Retanning pada filter yang dipilih.")
+
+    st.divider()
+
+    with st.expander("📋 Lihat Tabel Detail Data WIP"):
+        st.dataframe(df_filtered, use_container_width=True)
+
+
+# ==============================================================================
+# HALAMAN 2: HASIL PRODUKSI (SHEET 'Retanning')
+# ==============================================================================
+elif menu_pilihan == "2. Hasil Produksi":
+    render_header("DASHBOARD HASIL PRODUKSI RETANNING")
+
+    try:
+        df_hasil = load_data_hasil()
+    except Exception as e:
+        st.error(f"Gagal membaca data Hasil Produksi dari Google Sheets: {e}")
+        st.stop()
+
+    if df_hasil is None or df_hasil.empty:
+        st.warning("⚠️ Data Hasil Produksi belum terbaca. Pastikan akses Google Sheets diatur ke **Anyone with the link (Viewer)**.")
+        st.stop()
+
+    # --- 1. SCORECARD DATA HASIL PRODUKSI ---
+    st.subheader("📌 Data Hasil Produksi (Retanning)")
+    kpi_hasil_placeholder = st.container()
+
+    st.write("")
+
+    # --- FILTER DATA HASIL PRODUKSI (DI BAWAH SCORECARD DENGAN PALET YANG SAMA) ---
+    with st.container(border=True):
+        st.markdown(
+            "<div style='font-size:15px; font-weight:700; color:#4E8D9C; margin-bottom:8px;'>"
+            "🔍 FILTER DATA HASIL PRODUKSI <span style='font-size:12px; font-weight:400; color:#85C79A;'>"
+            "(Kosongkan untuk menampilkan semua data)</span></div>",
+            unsafe_allow_html=True
+        )
+        hf1, hf2, hf3, hf4 = st.columns(4)
+        with hf1:
+            tahun_list = sorted(df_hasil['Tahun'].dropna().unique(), reverse=True)
+            sel_tahun = st.multiselect("Tahun", options=tahun_list, default=[], placeholder="Pilih Tahun...")
+        with hf2:
+            bulan_raw = df_hasil['Bulan'].dropna().unique().tolist()
+            bulan_list = sorted(bulan_raw, key=lambda x: URUTAN_BULAN_SINGKAT.index(x) if x in URUTAN_BULAN_SINGKAT else 99)
+            sel_bulan = st.multiselect("Bulan", options=bulan_list, default=[], placeholder="Pilih Bulan...")
+        with hf3:
+            lot_list = sorted(df_hasil['Lot'].dropna().unique())
+            sel_lot = st.multiselect("Cari / Pilih Nomor Lot", options=lot_list, default=[], placeholder="Ketik atau pilih Lot...")
+        with hf4:
+            art_h_list = sorted(df_hasil['Artikel'].dropna().unique())
+            sel_art_h = st.multiselect("Artikel", options=art_h_list, default=[], placeholder="Ketik atau pilih Artikel...")
+
+        hf5, hf6, hf7, _ = st.columns(4)
+        with hf5:
+            orig_h_list = sorted(df_hasil['Origin'].dropna().unique())
+            sel_orig_h = st.multiselect("Origin", options=orig_h_list, default=[], placeholder="Pilih Origin...")
+        with hf6:
+            jenis_list = sorted(df_hasil['Jenis'].dropna().unique())
+            sel_jenis = st.multiselect("Jenis (Goat / Sheep)", options=jenis_list, default=[], placeholder="Pilih Jenis...")
+        with hf7:
+            drum_h_list = sorted(df_hasil['Drum'].dropna().unique())
+            sel_drum_h = st.multiselect("Drum", options=drum_h_list, default=[], placeholder="Pilih Drum...")
+
+    df_h_filtered = df_hasil.copy()
+    if sel_tahun:
+        df_h_filtered = df_h_filtered[df_h_filtered['Tahun'].isin(sel_tahun)]
+    if sel_bulan:
+        df_h_filtered = df_h_filtered[df_h_filtered['Bulan'].isin(sel_bulan)]
+    if sel_lot:
+        df_h_filtered = df_h_filtered[df_h_filtered['Lot'].isin(sel_lot)]
+    if sel_art_h:
+        df_h_filtered = df_h_filtered[df_h_filtered['Artikel'].isin(sel_art_h)]
+    if sel_orig_h:
+        df_h_filtered = df_h_filtered[df_h_filtered['Origin'].isin(sel_orig_h)]
+    if sel_jenis:
+        df_h_filtered = df_h_filtered[df_h_filtered['Jenis'].isin(sel_jenis)]
+    if sel_drum_h:
+        df_h_filtered = df_h_filtered[df_h_filtered['Drum'].isin(sel_drum_h)]
+
+    with kpi_hasil_placeholder:
+        hc1, hc2, hc3, hc4 = st.columns(4)
+        with hc1:
+            st.markdown(render_kpi_card("Total Lot Selesai", f"{len(df_h_filtered):,}", "#4E8D9C", "rgba(78, 141, 156, 0.14)", "#4E8D9C"), unsafe_allow_html=True)
+        with hc2:
+            st.markdown(render_kpi_card("Total Lembar", f"{df_h_filtered['Lembar'].sum():,.0f}", "#85C79A", "rgba(133, 199, 154, 0.14)", "#85C79A"), unsafe_allow_html=True)
+        with hc3:
+            st.markdown(render_kpi_card("Total Sqft", f"{df_h_filtered['Sqft'].sum():,.0f}", "#4E8D9C", "rgba(78, 141, 156, 0.14)", "#4E8D9C"), unsafe_allow_html=True)
+        with hc4:
+            rata_sqft = (df_h_filtered['Sqft'].sum() / len(df_h_filtered)) if not df_h_filtered.empty else 0.0
+            st.markdown(render_kpi_card("Rata-rata Sqft / Lot", f"{rata_sqft:,.1f}", "#85C79A", "rgba(133, 199, 154, 0.14)", "#85C79A"), unsafe_allow_html=True)
+
+    st.divider()
+
+    # --- 2. GRAFIK RINGKASAN HASIL PRODUKSI ---
+    st.subheader("📊 Grafik Ringkasan Hasil Produksi Retanning")
+    g_kiri, g_kanan = st.columns(2)
+
+    with g_kiri:
+        st.markdown("**Total Sqft per Bulan**")
+        if not df_h_filtered.empty and 'Bulan' in df_h_filtered.columns:
+            bulanan = df_h_filtered.groupby('Bulan', as_index=False)['Sqft'].sum()
+            bulanan['urutan'] = bulanan['Bulan'].apply(lambda x: URUTAN_BULAN_SINGKAT.index(x) if x in URUTAN_BULAN_SINGKAT else 99)
+            bulanan = bulanan.sort_values('urutan')
+            fig_bln = px.bar(
+                bulanan, x='Bulan', y='Sqft', text_auto='.2s',
+                color_discrete_sequence=["#4E8D9C"], height=400
+            )
+            fig_bln.update_traces(textposition='outside')
+            fig_bln.update_layout(margin=dict(t=20, b=20, l=10, r=10))
+            st.plotly_chart(fig_bln, use_container_width=True)
+        else:
+            st.info("Tidak ada data bulanan pada filter yang dipilih.")
+
+    with g_kanan:
+        st.markdown("**Top 10 Artikel Berdasarkan Total Sqft**")
+        if not df_h_filtered.empty and 'Artikel' in df_h_filtered.columns:
+            top_art = (
+                df_h_filtered.groupby('Artikel', as_index=False)['Sqft']
+                .sum()
+                .sort_values('Sqft', ascending=False)
+                .head(10)
+            )
+            fig_art = px.bar(
+                top_art, x='Sqft', y='Artikel', orientation='h', text_auto='.2s',
+                color_discrete_sequence=["#85C79A"], height=400
+            )
+            fig_art.update_yaxes(autorange="reversed")
+            fig_art.update_traces(textposition='outside')
+            fig_art.update_layout(margin=dict(t=20, b=20, l=10, r=10))
+            st.plotly_chart(fig_art, use_container_width=True)
+        else:
+            st.info("Tidak ada data artikel pada filter yang dipilih.")
+
+    st.divider()
+
+    # --- 3. TABEL DETAIL HASIL PRODUKSI ---
+    st.subheader("📋 Tabel Data Hasil Produksi (Retanning)")
+    kolom_utama_hasil = [
+        'Tahun', 'Bulan', 'Tanggal Proses', 'Tanggal Bongkar', 'Lot',
+        'Artikel', 'Origin', 'Jenis', 'Lembar', 'Sqft', 'Finish Grade', 'Drum'
+    ]
+    kolom_hasil_ada = [c for c in kolom_utama_hasil if c in df_h_filtered.columns]
+    st.dataframe(
+        df_h_filtered[kolom_hasil_ada],
+        use_container_width=True,
+        height=460,
+        hide_index=True,
+        column_config={
+            "Tanggal Proses": st.column_config.DateColumn("Tanggal Proses", format="DD MMM YYYY"),
+            "Tanggal Bongkar": st.column_config.DateColumn("Tanggal Bongkar", format="DD MMM YYYY"),
+            "Lembar": st.column_config.NumberColumn("Lembar", format="%,.0f"),
+            "Sqft": st.column_config.NumberColumn("Sqft", format="%,.2f"),
+        }
+    )
+
+    with st.expander("📂 Lihat Seluruh Kolom Lengkap (Master Data Retanning)"):
+        st.dataframe(df_h_filtered, use_container_width=True)
