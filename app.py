@@ -13,7 +13,7 @@ st.set_page_config(page_title="DASHBOARD RETANNING", layout="wide")
 st.markdown(
     """
     <style>
-    /* Styling kotak filter berbingkai agar selaras dengan scorecard #4E8D9C & #85C79A */
+    /* Styling kotak berbingkai agar selaras dengan scorecard #4E8D9C & #85C79A */
     div[data-testid="stVerticalBlockBorderWrapper"] {
         border: 2px solid #4E8D9C !important;
         border-left: 7px solid #85C79A !important;
@@ -91,6 +91,21 @@ URUTAN_BULAN_SINGKAT = [
     "Nov", "November",
     "Des", "Dec", "December", "Desember"
 ]
+
+BULAN_KE_ANGKA = {
+    "jan": 1, "january": 1, "januari": 1,
+    "feb": 2, "february": 2, "februari": 2,
+    "mar": 3, "march": 3, "maret": 3,
+    "apr": 4, "april": 4,
+    "mei": 5, "may": 5,
+    "jun": 6, "june": 6, "juni": 6,
+    "jul": 7, "july": 7, "juli": 7,
+    "agu": 8, "ags": 8, "aug": 8, "august": 8, "agustus": 8,
+    "sep": 9, "september": 9,
+    "okt": 10, "oct": 10, "october": 10, "oktober": 10,
+    "nov": 11, "november": 11,
+    "des": 12, "dec": 12, "december": 12, "desember": 12
+}
 
 PALETTE_PO = [
     ("#DBEAFE", "#1E3A8A"), ("#FEF3C7", "#78350F"), ("#DCFCE7", "#14532D"),
@@ -188,7 +203,11 @@ def render_header(judul_halaman):
     )
     st.divider()
 
-def render_kpi_card(label, value, border_hex, bg_rgba, accent_hex):
+def render_kpi_card(label, value, border_hex, bg_rgba, accent_hex, subtext=None):
+    sub_html = (
+        f"<div style='font-size: 12px; opacity: 0.8; margin-top: 4px;'>{subtext}</div>"
+        if subtext else ""
+    )
     return f"""
     <div style="
         border: 2px solid {border_hex};
@@ -208,10 +227,11 @@ def render_kpi_card(label, value, border_hex, bg_rgba, accent_hex):
             text-transform: uppercase;
         ">{label}</div>
         <div style="
-            font-size: 28px;
+            font-size: 26px;
             font-weight: 700;
             line-height: 1.2;
         ">{value}</div>
+        {sub_html}
     </div>
     """
 
@@ -228,7 +248,6 @@ def load_data_wip():
     else:
         df['Drum_AE'] = pd.NA
 
-    # Lewati baris total di baris ke-2
     df = df[df['WIP'].notna() | df['Article'].notna()].copy()
 
     text_cols = ['PO', 'Warna', 'Origin', 'Grade', 'Article', 'Status Planning', 'Posisi', 'WIP', 'Status Produksi']
@@ -280,7 +299,6 @@ def load_data_hasil():
             df[col] = df[col].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
             df.loc[df[col].isin(['nan', 'None', '<NA>', '']), col] = pd.NA
 
-    # Standarisasi penulisan Jenis (misal 'sheep' / 'SHEEP' -> 'Sheep')
     if 'Jenis' in df.columns:
         df['Jenis'] = df['Jenis'].apply(lambda x: x.title() if pd.notna(x) else pd.NA)
 
@@ -317,7 +335,7 @@ if menu_pilihan == "1. WIP Produksi":
 
     st.write("")
 
-    # --- FILTER DATA DIPINDAHKAN KE BAWAH SCORECARD DENGAN PALET #4E8D9C & #85C79A ---
+    # --- FILTER DATA WIP ---
     with st.container(border=True):
         st.markdown(
             "<div style='font-size:15px; font-weight:700; color:#4E8D9C; margin-bottom:8px;'>"
@@ -683,7 +701,7 @@ elif menu_pilihan == "2. Hasil Produksi":
 
     st.divider()
 
-    # --- 2. GRAFIK RINGKASAN HASIL PRODUKSI ---
+    # --- 2. GRAFIK TOTAL SQFT PER BULAN & SCORECARD PERSENTASE 6 BULAN TERAKHIR ---
     st.subheader("📊 Grafik Ringkasan Hasil Produksi Retanning")
 
     if not df_h_filtered.empty and df_h_filtered['Bulan_AF'].notna().any():
@@ -691,9 +709,7 @@ elif menu_pilihan == "2. Hasil Produksi":
         bulanan = bulanan.rename(columns={'Bulan_AF': 'Bulan'})
         bulanan['urutan'] = bulanan['Bulan'].apply(lambda x: URUTAN_BULAN_SINGKAT.index(x) if x in URUTAN_BULAN_SINGKAT else 99)
         bulanan = bulanan.sort_values('urutan')
-        bulanan['Persen_Target'] = (bulanan['Sqft'] / TARGET_BULANAN_SQFT) * 100
         bulanan['Label_Sqft'] = bulanan['Sqft'].apply(lambda v: f"{v:,.0f}")
-        bulanan['Label_Persen'] = bulanan['Persen_Target'].apply(lambda p: f"{p:.1f}%")
 
         # A. Total Sqft per Bulan
         st.markdown("**Total Sqft per Bulan**")
@@ -713,39 +729,44 @@ elif menu_pilihan == "2. Hasil Produksi":
         )
         st.plotly_chart(fig_bln, use_container_width=True)
 
-        # B. Persentase Pencapaian Target Produksi per Bulan (Target: 1.320.000 Sqft)
-        st.markdown("**Persentase Pencapaian Target Produksi per Bulan (Target: 1.320.000 Sqft)**")
-        fig_pct = px.bar(
-            bulanan,
-            x='Bulan',
-            y='Persen_Target',
-            text='Label_Persen',
-            color_discrete_sequence=["#85C79A"],
-            height=330
+        # B. Scorecard Persentase Pencapaian Target (6 Bulan Terakhir, Target: 1.320.000 Sqft)
+        st.markdown("**Persentase Pencapaian Target Produksi — 6 Bulan Terakhir (Target: 1.320.000 Sqft / Bulan)**")
+        df_6bln_src = df_h_filtered[df_h_filtered['Bulan_AF'].notna()].copy()
+        df_6bln_src['tahun_num'] = df_6bln_src['Tahun'].apply(
+            lambda y: int(float(y)) if pd.notna(y) and str(y).replace('.', '', 1).isdigit() else 0
         )
-        fig_pct.update_traces(textposition='outside')
-        fig_pct.add_hline(
-            y=100,
-            line_dash="dash",
-            line_color="#4E8D9C",
-            annotation_text="Target 100% (1.320.000 Sqft)",
-            annotation_position="top right"
+        df_6bln_src['bulan_num'] = df_6bln_src['Bulan_AF'].apply(
+            lambda b: BULAN_KE_ANGKA.get(str(b).strip().lower(), 99)
         )
-        max_y_pct = max(115, bulanan['Persen_Target'].max() * 1.18)
-        fig_pct.update_layout(
-            margin=dict(t=25, b=15, l=10, r=10),
-            yaxis_title="Pencapaian (%)",
-            yaxis_range=[0, max_y_pct],
-            xaxis_title=""
+
+        bulanan_kronologis = (
+            df_6bln_src.groupby(['tahun_num', 'bulan_num', 'Tahun', 'Bulan_AF'], as_index=False)['Sqft']
+            .sum()
+            .sort_values(['tahun_num', 'bulan_num'], ascending=[True, True])
+            .tail(6)
         )
-        st.plotly_chart(fig_pct, use_container_width=True)
+
+        if not bulanan_kronologis.empty:
+            pct_cols = st.columns(len(bulanan_kronologis))
+            for idx, (_, row_b) in enumerate(bulanan_kronologis.iterrows()):
+                persen_val = (row_b['Sqft'] / TARGET_BULANAN_SQFT) * 100
+                thn_str = str(row_b['Tahun']) if pd.notna(row_b['Tahun']) else ""
+                label_bln = f"{row_b['Bulan_AF']} {thn_str}".strip()
+                sub_sqft = f"{row_b['Sqft']:,.0f} Sqft"
+                border_c = "#4E8D9C" if idx % 2 == 0 else "#85C79A"
+                bg_c = "rgba(78, 141, 156, 0.14)" if idx % 2 == 0 else "rgba(133, 199, 154, 0.14)"
+                with pct_cols[idx]:
+                    st.markdown(
+                        render_kpi_card(label_bln, f"{persen_val:.1f}%", border_c, bg_c, border_c, subtext=sub_sqft),
+                        unsafe_allow_html=True
+                    )
     else:
         st.info("Tidak ada data bulanan pada filter yang dipilih.")
 
     st.divider()
 
     # --- 3. GRAFIK PENGERJAAN PER WEEK & 3 PIE CHART SHEEP VS GOAT (2024 - 2026) ---
-    col_week, col_pie_area = st.columns([1.15, 1.35])
+    col_week, col_pie_area = st.columns([1.1, 1.4])
 
     with col_week:
         st.markdown("**Pengerjaan per Week (Total Sqft)**")
@@ -777,42 +798,47 @@ elif menu_pilihan == "2. Hasil Produksi":
             st.info("Tidak ada data Week pada filter yang dipilih.")
 
     with col_pie_area:
-        st.markdown("**Komposisi Sheep vs Goat per Tahun (2024 – 2026)**")
-        pie_cols = st.columns(3)
-        tahun_target = ["2024", "2025", "2026"]
+        with st.container(border=True):
+            st.markdown(
+                "<div style='text-align: center; font-size: 16px; font-weight: 700; color: #4E8D9C; margin-bottom: 6px;'>"
+                "Komposisi Sheep &amp; Goat per Tahun (2024 – 2026)</div>",
+                unsafe_allow_html=True
+            )
+            pie_cols = st.columns(3)
+            tahun_target = ["2024", "2025", "2026"]
 
-        for idx, thn in enumerate(tahun_target):
-            with pie_cols[idx]:
-                df_thn = df_h_no_year[
-                    (df_h_no_year['Tahun'] == thn) &
-                    (df_h_no_year['Jenis'].isin(['Sheep', 'Goat']))
-                ]
-                if not df_thn.empty:
-                    pie_df = df_thn.groupby('Jenis', as_index=False)['Sqft'].sum()
-                    fig_pie = px.pie(
-                        pie_df,
-                        names='Jenis',
-                        values='Sqft',
-                        hole=0.38,
-                        color='Jenis',
-                        color_discrete_map={
-                            "Sheep": "#4E8D9C",
-                            "Goat": "#85C79A"
-                        },
-                        title=f"Tahun {thn}",
-                        height=360
-                    )
-                    fig_pie.update_traces(
-                        textposition='inside',
-                        textinfo='percent+label',
-                        insidetextorientation='radial'
-                    )
-                    fig_pie.update_layout(
-                        margin=dict(t=40, b=10, l=5, r=5),
-                        showlegend=False,
-                        title_x=0.5
-                    )
-                    st.plotly_chart(fig_pie, use_container_width=True)
-                else:
-                    st.markdown(f"<div style='text-align:center; font-weight:600; margin-top:8px;'>Tahun {thn}</div>", unsafe_allow_html=True)
-                    st.info(f"Data {thn} kosong")
+            for idx, thn in enumerate(tahun_target):
+                with pie_cols[idx]:
+                    df_thn = df_h_no_year[
+                        (df_h_no_year['Tahun'] == thn) &
+                        (df_h_no_year['Jenis'].isin(['Sheep', 'Goat']))
+                    ]
+                    if not df_thn.empty:
+                        pie_df = df_thn.groupby('Jenis', as_index=False)['Sqft'].sum()
+                        fig_pie = px.pie(
+                            pie_df,
+                            names='Jenis',
+                            values='Sqft',
+                            hole=0.38,
+                            color='Jenis',
+                            color_discrete_map={
+                                "Sheep": "#4E8D9C",
+                                "Goat": "#85C79A"
+                            },
+                            title=f"Tahun {thn}",
+                            height=340
+                        )
+                        fig_pie.update_traces(
+                            textposition='inside',
+                            textinfo='percent+label',
+                            insidetextorientation='radial'
+                        )
+                        fig_pie.update_layout(
+                            margin=dict(t=40, b=10, l=5, r=5),
+                            showlegend=False,
+                            title_x=0.5
+                        )
+                        st.plotly_chart(fig_pie, use_container_width=True)
+                    else:
+                        st.markdown(f"<div style='text-align:center; font-weight:600; margin-top:8px;'>Tahun {thn}</div>", unsafe_allow_html=True)
+                        st.info(f"Data {thn} kosong")
