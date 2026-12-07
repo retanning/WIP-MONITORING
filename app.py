@@ -56,6 +56,8 @@ SHEET_ID_HASIL = "12GAm9i3e0cKmBkQAWo4BtFIdQMbCFrftQNU-nllRMec"
 GID_HASIL = "0"  # Tab 'Retanning'
 url_hasil = f"https://docs.google.com/spreadsheets/d/{SHEET_ID_HASIL}/export?format=csv&gid={GID_HASIL}"
 
+TARGET_BULANAN_SQFT = 1_320_000
+
 DRUM_ORDER = [
     "Drum 1", "Drum 2", "Drum 3", "Drum 4", "Drum 5", "Drum 6",
     "Drum 7", "Drum 8", "Drum 9", "Drum 10", "Drum 11",
@@ -277,6 +279,10 @@ def load_data_hasil():
         if col in df.columns:
             df[col] = df[col].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
             df.loc[df[col].isin(['nan', 'None', '<NA>', '']), col] = pd.NA
+
+    # Standarisasi penulisan Jenis (misal 'sheep' / 'SHEEP' -> 'Sheep')
+    if 'Jenis' in df.columns:
+        df['Jenis'] = df['Jenis'].apply(lambda x: x.title() if pd.notna(x) else pd.NA)
 
     for col in ['Lembar', 'Sqft', 'Real Weight', 'Weight']:
         if col in df.columns:
@@ -618,7 +624,6 @@ elif menu_pilihan == "2. Hasil Produksi":
             "(Kosongkan untuk menampilkan semua data)</span></div>",
             unsafe_allow_html=True
         )
-        # 7 filter dalam 1 baris dengan lebar proporsional
         hf1, hf2, hf3, hf4, hf5, hf6, hf7 = st.columns([0.85, 0.85, 0.8, 1.25, 1.55, 0.9, 0.9])
 
         with hf1:
@@ -645,21 +650,24 @@ elif menu_pilihan == "2. Hasil Produksi":
             jenis_list = sorted(df_hasil['Jenis'].dropna().unique())
             sel_jenis = st.multiselect("Jenis", options=jenis_list, default=[], placeholder="Semua")
 
-    df_h_filtered = df_hasil.copy()
+    # Data terfilter tanpa filter Tahun (khusus untuk 3 Pie Chart perbandingan 2024 - 2026)
+    df_h_no_year = df_hasil.copy()
+    if sel_bulan:
+        df_h_no_year = df_h_no_year[df_h_no_year['Bulan_AF'].isin(sel_bulan)]
+    if sel_week:
+        df_h_no_year = df_h_no_year[df_h_no_year['Week'].isin(sel_week)]
+    if sel_lot:
+        df_h_no_year = df_h_no_year[df_h_no_year['Lot'].isin(sel_lot)]
+    if sel_art_h:
+        df_h_no_year = df_h_no_year[df_h_no_year['Artikel'].isin(sel_art_h)]
+    if sel_orig_h:
+        df_h_no_year = df_h_no_year[df_h_no_year['Origin'].isin(sel_orig_h)]
+    if sel_jenis:
+        df_h_no_year = df_h_no_year[df_h_no_year['Jenis'].isin(sel_jenis)]
+
+    df_h_filtered = df_h_no_year.copy()
     if sel_tahun:
         df_h_filtered = df_h_filtered[df_h_filtered['Tahun'].isin(sel_tahun)]
-    if sel_bulan:
-        df_h_filtered = df_h_filtered[df_h_filtered['Bulan_AF'].isin(sel_bulan)]
-    if sel_week:
-        df_h_filtered = df_h_filtered[df_h_filtered['Week'].isin(sel_week)]
-    if sel_lot:
-        df_h_filtered = df_h_filtered[df_h_filtered['Lot'].isin(sel_lot)]
-    if sel_art_h:
-        df_h_filtered = df_h_filtered[df_h_filtered['Artikel'].isin(sel_art_h)]
-    if sel_orig_h:
-        df_h_filtered = df_h_filtered[df_h_filtered['Origin'].isin(sel_orig_h)]
-    if sel_jenis:
-        df_h_filtered = df_h_filtered[df_h_filtered['Jenis'].isin(sel_jenis)]
 
     with kpi_hasil_placeholder:
         hc1, hc2, hc3, hc4 = st.columns(4)
@@ -677,69 +685,134 @@ elif menu_pilihan == "2. Hasil Produksi":
 
     # --- 2. GRAFIK RINGKASAN HASIL PRODUKSI ---
     st.subheader("📊 Grafik Ringkasan Hasil Produksi Retanning")
-    g_kiri, g_kanan = st.columns(2)
 
-    with g_kiri:
+    if not df_h_filtered.empty and df_h_filtered['Bulan_AF'].notna().any():
+        bulanan = df_h_filtered[df_h_filtered['Bulan_AF'].notna()].groupby('Bulan_AF', as_index=False)['Sqft'].sum()
+        bulanan = bulanan.rename(columns={'Bulan_AF': 'Bulan'})
+        bulanan['urutan'] = bulanan['Bulan'].apply(lambda x: URUTAN_BULAN_SINGKAT.index(x) if x in URUTAN_BULAN_SINGKAT else 99)
+        bulanan = bulanan.sort_values('urutan')
+        bulanan['Persen_Target'] = (bulanan['Sqft'] / TARGET_BULANAN_SQFT) * 100
+        bulanan['Label_Sqft'] = bulanan['Sqft'].apply(lambda v: f"{v:,.0f}")
+        bulanan['Label_Persen'] = bulanan['Persen_Target'].apply(lambda p: f"{p:.1f}%")
+
+        # A. Total Sqft per Bulan
         st.markdown("**Total Sqft per Bulan**")
-        if not df_h_filtered.empty and df_h_filtered['Bulan_AF'].notna().any():
-            bulanan = df_h_filtered[df_h_filtered['Bulan_AF'].notna()].groupby('Bulan_AF', as_index=False)['Sqft'].sum()
-            bulanan = bulanan.rename(columns={'Bulan_AF': 'Bulan'})
-            bulanan['urutan'] = bulanan['Bulan'].apply(lambda x: URUTAN_BULAN_SINGKAT.index(x) if x in URUTAN_BULAN_SINGKAT else 99)
-            bulanan = bulanan.sort_values('urutan')
-            fig_bln = px.bar(
-                bulanan, x='Bulan', y='Sqft', text_auto='.2s',
-                color_discrete_sequence=["#4E8D9C"], height=400
-            )
-            fig_bln.update_traces(textposition='outside')
-            fig_bln.update_layout(margin=dict(t=20, b=20, l=10, r=10))
-            st.plotly_chart(fig_bln, use_container_width=True)
-        else:
-            st.info("Tidak ada data bulanan pada filter yang dipilih.")
+        fig_bln = px.bar(
+            bulanan,
+            x='Bulan',
+            y='Sqft',
+            text='Label_Sqft',
+            color_discrete_sequence=["#4E8D9C"],
+            height=360
+        )
+        fig_bln.update_traces(textposition='outside')
+        fig_bln.update_layout(
+            margin=dict(t=25, b=15, l=10, r=10),
+            yaxis_title="Total Sqft",
+            xaxis_title=""
+        )
+        st.plotly_chart(fig_bln, use_container_width=True)
 
-    with g_kanan:
-        st.markdown("**Top 10 Artikel Berdasarkan Total Sqft**")
-        if not df_h_filtered.empty and 'Artikel' in df_h_filtered.columns:
-            top_art = (
-                df_h_filtered.groupby('Artikel', as_index=False)['Sqft']
-                .sum()
-                .sort_values('Sqft', ascending=False)
-                .head(10)
-            )
-            fig_art = px.bar(
-                top_art, x='Sqft', y='Artikel', orientation='h', text_auto='.2s',
-                color_discrete_sequence=["#85C79A"], height=400
-            )
-            fig_art.update_yaxes(autorange="reversed")
-            fig_art.update_traces(textposition='outside')
-            fig_art.update_layout(margin=dict(t=20, b=20, l=10, r=10))
-            st.plotly_chart(fig_art, use_container_width=True)
-        else:
-            st.info("Tidak ada data artikel pada filter yang dipilih.")
+        # B. Persentase Pencapaian Target Produksi per Bulan (Target: 1.320.000 Sqft)
+        st.markdown("**Persentase Pencapaian Target Produksi per Bulan (Target: 1.320.000 Sqft)**")
+        fig_pct = px.bar(
+            bulanan,
+            x='Bulan',
+            y='Persen_Target',
+            text='Label_Persen',
+            color_discrete_sequence=["#85C79A"],
+            height=330
+        )
+        fig_pct.update_traces(textposition='outside')
+        fig_pct.add_hline(
+            y=100,
+            line_dash="dash",
+            line_color="#4E8D9C",
+            annotation_text="Target 100% (1.320.000 Sqft)",
+            annotation_position="top right"
+        )
+        max_y_pct = max(115, bulanan['Persen_Target'].max() * 1.18)
+        fig_pct.update_layout(
+            margin=dict(t=25, b=15, l=10, r=10),
+            yaxis_title="Pencapaian (%)",
+            yaxis_range=[0, max_y_pct],
+            xaxis_title=""
+        )
+        st.plotly_chart(fig_pct, use_container_width=True)
+    else:
+        st.info("Tidak ada data bulanan pada filter yang dipilih.")
 
     st.divider()
 
-    # --- 3. TABEL DETAIL HASIL PRODUKSI ---
-    st.subheader("📋 Tabel Data Hasil Produksi (Retanning)")
-    df_tabel_hasil = df_h_filtered.copy()
-    df_tabel_hasil['Bulan'] = df_tabel_hasil['Bulan_AF']
+    # --- 3. GRAFIK PENGERJAAN PER WEEK & 3 PIE CHART SHEEP VS GOAT (2024 - 2026) ---
+    col_week, col_pie_area = st.columns([1.15, 1.35])
 
-    kolom_utama_hasil = [
-        'Tahun', 'Bulan', 'Week', 'Tanggal Proses', 'Tanggal Bongkar', 'Lot',
-        'Artikel', 'Origin', 'Jenis', 'Lembar', 'Sqft', 'Finish Grade', 'Drum'
-    ]
-    kolom_hasil_ada = [c for c in kolom_utama_hasil if c in df_tabel_hasil.columns]
-    st.dataframe(
-        df_tabel_hasil[kolom_hasil_ada],
-        use_container_width=True,
-        height=460,
-        hide_index=True,
-        column_config={
-            "Tanggal Proses": st.column_config.DateColumn("Tanggal Proses", format="DD MMM YYYY"),
-            "Tanggal Bongkar": st.column_config.DateColumn("Tanggal Bongkar", format="DD MMM YYYY"),
-            "Lembar": st.column_config.NumberColumn("Lembar", format="%,.0f"),
-            "Sqft": st.column_config.NumberColumn("Sqft", format="%,.2f"),
-        }
-    )
+    with col_week:
+        st.markdown("**Pengerjaan per Week (Total Sqft)**")
+        if not df_h_filtered.empty and df_h_filtered['Week'].notna().any():
+            mingguan = df_h_filtered[df_h_filtered['Week'].notna()].groupby('Week', as_index=False)['Sqft'].sum()
+            mingguan['week_num'] = mingguan['Week'].apply(
+                lambda x: int(float(x)) if str(x).replace('.', '', 1).isdigit() else 999
+            )
+            mingguan = mingguan.sort_values(['week_num', 'Week'])
+            mingguan['Week_Label'] = mingguan['Week'].apply(lambda w: f"W{w}")
+            mingguan['Label_Sqft'] = mingguan['Sqft'].apply(lambda v: f"{v:,.0f}")
 
-    with st.expander("📂 Lihat Seluruh Kolom Lengkap (Master Data Retanning)"):
-        st.dataframe(df_h_filtered.drop(columns=['Bulan_AF'], errors='ignore'), use_container_width=True)
+            fig_week = px.bar(
+                mingguan,
+                x='Week_Label',
+                y='Sqft',
+                text='Label_Sqft',
+                color_discrete_sequence=["#4E8D9C"],
+                height=380
+            )
+            fig_week.update_traces(textposition='outside')
+            fig_week.update_layout(
+                margin=dict(t=25, b=20, l=10, r=10),
+                xaxis_title="Week",
+                yaxis_title="Total Sqft"
+            )
+            st.plotly_chart(fig_week, use_container_width=True)
+        else:
+            st.info("Tidak ada data Week pada filter yang dipilih.")
+
+    with col_pie_area:
+        st.markdown("**Komposisi Sheep vs Goat per Tahun (2024 – 2026)**")
+        pie_cols = st.columns(3)
+        tahun_target = ["2024", "2025", "2026"]
+
+        for idx, thn in enumerate(tahun_target):
+            with pie_cols[idx]:
+                df_thn = df_h_no_year[
+                    (df_h_no_year['Tahun'] == thn) &
+                    (df_h_no_year['Jenis'].isin(['Sheep', 'Goat']))
+                ]
+                if not df_thn.empty:
+                    pie_df = df_thn.groupby('Jenis', as_index=False)['Sqft'].sum()
+                    fig_pie = px.pie(
+                        pie_df,
+                        names='Jenis',
+                        values='Sqft',
+                        hole=0.38,
+                        color='Jenis',
+                        color_discrete_map={
+                            "Sheep": "#4E8D9C",
+                            "Goat": "#85C79A"
+                        },
+                        title=f"Tahun {thn}",
+                        height=360
+                    )
+                    fig_pie.update_traces(
+                        textposition='inside',
+                        textinfo='percent+label',
+                        insidetextorientation='radial'
+                    )
+                    fig_pie.update_layout(
+                        margin=dict(t=40, b=10, l=5, r=5),
+                        showlegend=False,
+                        title_x=0.5
+                    )
+                    st.plotly_chart(fig_pie, use_container_width=True)
+                else:
+                    st.markdown(f"<div style='text-align:center; font-weight:600; margin-top:8px;'>Tahun {thn}</div>", unsafe_allow_html=True)
+                    st.info(f"Data {thn} kosong")
