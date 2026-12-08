@@ -301,7 +301,7 @@ def load_data_hasil():
     else:
         df['Bulan_AF'] = df['Bulan'] if 'Bulan' in df.columns else pd.NA
 
-    # Ambil Kolom AH (index ke-33, 'Jenis PO') & singkirkan '#VALUE!'
+    # Ambil  (index ke-33, 'Jenis PO') & singkirkan '#VALUE!'
     if df.shape[1] > 33:
         kolom_ah = df.iloc[:, 33].fillna('').astype(str).str.strip().str.upper()
     elif 'Jenis PO' in df.columns:
@@ -906,7 +906,7 @@ elif menu_pilihan == "2. Hasil Produksi":
     st.divider()
 
     # --- 4. PERBANDINGAN PENGERJAAN PO VS PU VS TRIAL PRODUKSI (KOLOM AH) ---
-    st.subheader("⚖️ Perbandingan Pengerjaan: PO vs PU vs TRIAL PRODUKSI (Kolom AH)")
+    st.subheader("⚖️ Perbandingan Pengerjaan: PO vs PU vs TRIAL PRODUKSI")
 
     def map_kategori_ah(val):
         s = str(val).strip().upper()
