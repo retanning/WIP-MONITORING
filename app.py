@@ -286,6 +286,14 @@ def load_data_hasil():
     else:
         df['Bulan_AF'] = df['Bulan'] if 'Bulan' in df.columns else pd.NA
 
+    # Filter langsung dari Kolom AH (index ke-33, 'Jenis PO'): kecualikan 'TRIAL' & '#VALUE!'
+    if df.shape[1] > 33:
+        kolom_ah = df.iloc[:, 33].fillna('').astype(str).str.strip().str.upper()
+        df = df[~kolom_ah.isin(['TRIAL', '#VALUE!'])].copy()
+    elif 'Jenis PO' in df.columns:
+        kolom_ah = df['Jenis PO'].fillna('').astype(str).str.strip().str.upper()
+        df = df[~kolom_ah.isin(['TRIAL', '#VALUE!'])].copy()
+
     # Hapus baris subtotal/total di baris ke-2 (yang kolom Lot & Artikel-nya kosong)
     df = df[df['Lot'].notna() | df['Artikel'].notna()].copy()
 
@@ -613,7 +621,7 @@ if menu_pilihan == "1. WIP Produksi":
 
 
 # ==============================================================================
-# HALAMAN 2: HASIL PRODUKSI (SHEET 'Retanning' - BULAN DARI KOLOM AF)
+# HALAMAN 2: HASIL PRODUKSI (SHEET 'Retanning' - FILTER KOLOM AH != TRIAL & #VALUE!)
 # ==============================================================================
 elif menu_pilihan == "2. Hasil Produksi":
     render_header("DASHBOARD HASIL PRODUKSI RETANNING")
@@ -639,7 +647,7 @@ elif menu_pilihan == "2. Hasil Produksi":
         st.markdown(
             "<div style='font-size:15px; font-weight:700; color:#4E8D9C; margin-bottom:8px;'>"
             "🔍 FILTER DATA HASIL PRODUKSI <span style='font-size:12px; font-weight:400; color:#85C79A;'>"
-            "(Kosongkan untuk menampilkan semua data)</span></div>",
+            "(Kosongkan untuk menampilkan semua data • Data TRIAL &amp; #VALUE! pada Kolom AH otomatis dikecualikan)</span></div>",
             unsafe_allow_html=True
         )
         hf1, hf2, hf3, hf4, hf5, hf6, hf7 = st.columns([0.85, 0.85, 0.8, 1.25, 1.55, 0.9, 0.9])
