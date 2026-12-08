@@ -64,6 +64,11 @@ GID_HASIL = "0"  # Tab 'Retanning'
 url_hasil = f"https://docs.google.com/spreadsheets/d/{SHEET_ID_HASIL}/export?format=csv&gid={GID_HASIL}"
 
 TARGET_BULANAN_SQFT = 1_320_000
+TARGET_LOKASI_BULANAN = {
+    "Gedung A": 660_000,
+    "Gedung C": 356_000,
+    "Huni": 600_000,
+}
 
 DRUM_ORDER = [
     "Drum 1", "Drum 2", "Drum 3", "Drum 4", "Drum 5", "Drum 6",
@@ -247,6 +252,36 @@ def render_kpi_card(label, value, border_hex, bg_rgba, accent_hex, subtext=None,
             line-height: 1.2;
         ">{value}</div>
         {sub_html}
+    </div>
+    """
+
+def render_drum_util_card(lokasi_nama, persen_val, avg_bulanan, target_bulanan, total_sqft, n_bulan, border_hex, bg_rgba):
+    bar_width = min(100.0, max(0.0, persen_val))
+    return f"""
+    <div style="
+        border: 2px solid {border_hex};
+        border-left: 6px solid {border_hex};
+        background-color: {bg_rgba};
+        border-radius: 10px;
+        padding: 12px 14px;
+        margin-bottom: 10px;
+        box-shadow: 0 2px 5px rgba(18, 52, 88, 0.07);
+    ">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px;">
+            <span style="font-size: 14px; font-weight: 700; color: {COLOR_NAVY}; text-transform: uppercase;">
+                {lokasi_nama}
+            </span>
+            <span style="font-size: 22px; font-weight: 800; color: {COLOR_NAVY};">
+                {persen_val:.1f}%
+            </span>
+        </div>
+        <div style="width: 100%; height: 8px; background-color: rgba(18, 52, 88, 0.12); border-radius: 99px; overflow: hidden; margin-bottom: 6px;">
+            <div style="width: {bar_width:.1f}%; height: 100%; background-color: {border_hex}; border-radius: 99px;"></div>
+        </div>
+        <div style="font-size: 11.5px; color: {COLOR_NAVY}; line-height: 1.4;">
+            Rata-rata: <b>{avg_bulanan:,.0f}</b> / {target_bulanan:,.0f} Sqft/bln<br>
+            Total Akumulasi ({n_bulan} bln aktif): <b>{total_sqft:,.0f} Sqft</b>
+        </div>
     </div>
     """
 
@@ -925,8 +960,8 @@ elif menu_pilihan == "2. Hasil Produksi":
 
     st.divider()
 
-    # --- 4. PERBANDINGAN PENGERJAAN PO VS PU VS TRIAL PRODUKSI (KOLOM AH + PERSENTASE) ---
-    st.subheader("⚖️ Perbandingan Pengerjaan: PO vs PU vs TRIAL PRODUKSI (Kolom AH)")
+    # --- 4. TOTAL SQFT PENGERJAAN (PO VS PU VS TRIAL PRODUKSI) & TABEL LIST PU (KOLOM AM) ---
+    st.subheader("⚖️ Perbandingan Total Sqft (PO vs PU vs TRIAL PRODUKSI) & List Detail PU")
 
     def map_kategori_ah(val):
         s = str(val).strip().upper()
@@ -945,21 +980,13 @@ elif menu_pilihan == "2. Hasil Produksi":
     kategori_urutan = ['PO', 'PU', 'TRIAL PRODUKSI']
     summary_ah = (
         df_ah_comp.groupby('Kategori_AH', as_index=False)
-        .agg(
-            Total_Lot=('Lot', 'count'),
-            Total_Sqft=('Sqft', 'sum')
-        )
+        .agg(Total_Sqft=('Sqft', 'sum'))
     )
     template_ah = pd.DataFrame({'Kategori_AH': kategori_urutan})
-    summary_ah = template_ah.merge(summary_ah, on='Kategori_AH', how='left').fillna({'Total_Lot': 0, 'Total_Sqft': 0.0})
-    summary_ah['Total_Lot'] = summary_ah['Total_Lot'].astype(int)
+    summary_ah = template_ah.merge(summary_ah, on='Kategori_AH', how='left').fillna({'Total_Sqft': 0.0})
 
-    sum_lot_all = summary_ah['Total_Lot'].sum()
     sum_sqft_all = summary_ah['Total_Sqft'].sum()
-    summary_ah['Pct_Lot'] = (summary_ah['Total_Lot'] / sum_lot_all * 100) if sum_lot_all > 0 else 0.0
     summary_ah['Pct_Sqft'] = (summary_ah['Total_Sqft'] / sum_sqft_all * 100) if sum_sqft_all > 0 else 0.0
-
-    summary_ah['Label_Lot'] = summary_ah.apply(lambda r: f"{r['Total_Lot']:,} Lot ({r['Pct_Lot']:.1f}%)", axis=1)
     summary_ah['Label_Sqft'] = summary_ah.apply(lambda r: f"{r['Total_Sqft']:,.0f} ({r['Pct_Sqft']:.1f}%)", axis=1)
 
     ah_color_map = {
@@ -968,31 +995,10 @@ elif menu_pilihan == "2. Hasil Produksi":
         "TRIAL PRODUKSI": COLOR_MINT
     }
 
-    col_ah1, col_ah2 = st.columns(2)
-    with col_ah1:
-        st.markdown("**Total Banyak Pengerjaan (Count Lot & Persentase)**")
-        fig_ah_count = px.bar(
-            summary_ah,
-            x='Kategori_AH',
-            y='Total_Lot',
-            color='Kategori_AH',
-            text='Label_Lot',
-            color_discrete_map=ah_color_map,
-            height=360
-        )
-        fig_ah_count.update_traces(textposition='outside', marker_line_color=COLOR_NAVY, marker_line_width=1)
-        max_lot_ah = max(5, summary_ah['Total_Lot'].max() * 1.22)
-        fig_ah_count.update_layout(
-            margin=dict(t=25, b=15, l=10, r=10),
-            xaxis_title="",
-            yaxis_title="Jumlah Lot (Count)",
-            yaxis_range=[0, max_lot_ah],
-            showlegend=False
-        )
-        st.plotly_chart(fig_ah_count, use_container_width=True)
+    col_ah_left, col_pu_right = st.columns([1.15, 1.15])
 
-    with col_ah2:
-        st.markdown("**Total Sqft Pengerjaan (Sum Sqft & Persentase)**")
+    with col_ah_left:
+        st.markdown("**Total Sqft Pengerjaan: PO vs PU vs TRIAL PRODUKSI (Kolom AH)**")
         fig_ah_sqft = px.bar(
             summary_ah,
             x='Kategori_AH',
@@ -1000,7 +1006,7 @@ elif menu_pilihan == "2. Hasil Produksi":
             color='Kategori_AH',
             text='Label_Sqft',
             color_discrete_map=ah_color_map,
-            height=360
+            height=410
         )
         fig_ah_sqft.update_traces(textposition='outside', marker_line_color=COLOR_NAVY, marker_line_width=1)
         max_sqft_ah = max(100, summary_ah['Total_Sqft'].max() * 1.22)
@@ -1013,35 +1019,66 @@ elif menu_pilihan == "2. Hasil Produksi":
         )
         st.plotly_chart(fig_ah_sqft, use_container_width=True)
 
+    with col_pu_right:
+        df_pu_only = df_h_all_filtered[df_h_all_filtered['Jenis_PO_AH'] == 'PU'].copy()
+        total_pu_count = len(df_pu_only)
+        st.markdown(f"**List PU Dikerjakan — Detail Kolom AM (Total: {total_pu_count:,} PU)**")
+
+        if not df_pu_only.empty:
+            df_pu_only['Detail_PU_AM'] = df_pu_only['Detail_AM'].fillna('(Kosong / Belum Diisi)')
+            pu_summary_am = (
+                df_pu_only.groupby('Detail_PU_AM', as_index=False)
+                .agg(
+                    Count=('Lot', 'count'),
+                    Total_Sqft=('Sqft', 'sum')
+                )
+                .sort_values(['Count', 'Detail_PU_AM'], ascending=[False, True])
+            )
+            pu_summary_am = pu_summary_am.rename(columns={'Detail_PU_AM': 'Detail PU (Kolom AM)'})
+
+            st.dataframe(
+                pu_summary_am,
+                use_container_width=True,
+                height=410,
+                hide_index=True,
+                column_config={
+                    "Detail PU (Kolom AM)": st.column_config.TextColumn("Detail PU (Kolom AM)", width="large"),
+                    "Count": st.column_config.NumberColumn("Count", format="%,d"),
+                    "Total_Sqft": st.column_config.NumberColumn("Total Sqft", format="%,.2f"),
+                }
+            )
+        else:
+            st.info("Tidak ada data pengerjaan PU pada filter yang dipilih.")
+
     st.divider()
 
-    # --- 5. STACKED CHART LOKASI (GEDUNG A, GEDUNG C, HUNI) PER BULAN & TABEL LIST PU (KOLOM AM) ---
-    st.subheader("🏢 Distribusi Lokasi Produksi per Bulan & List Detail PU")
-    col_stack, col_pu_list = st.columns([1.45, 1.0])
+    # --- 5. STACKED CHART LOKASI (GEDUNG A, GEDUNG C, HUNI) PER BULAN & OVERALL % PEMAKAIAN DRUM ---
+    st.subheader("🏢 Distribusi Lokasi Produksi per Bulan & Overall % Pemakaian Drum")
+    col_stack, col_util_drum = st.columns([1.45, 1.0])
+
+    lokasi_target = ["Gedung A", "Gedung C", "Huni"]
+
+    def norm_lokasi_ai(val):
+        if pd.isna(val):
+            return None
+        s = str(val).strip().lower()
+        if s == "gedung a":
+            return "Gedung A"
+        if s == "gedung c":
+            return "Gedung C"
+        if s == "huni":
+            return "Huni"
+        return None
+
+    df_loc_src = df_h_filtered.copy()
+    df_loc_src['Lokasi_Clean'] = df_loc_src['Lokasi_AI'].apply(norm_lokasi_ai)
+    df_loc_src = df_loc_src[
+        df_loc_src['Lokasi_Clean'].isin(lokasi_target) &
+        df_loc_src['Bulan_AF'].notna()
+    ].copy()
 
     with col_stack:
         st.markdown("**Total Sqft per Bulan berdasarkan Lokasi: Gedung A, Gedung C, dan Huni (Target: 1.320.000 Sqft)**")
-        lokasi_target = ["Gedung A", "Gedung C", "Huni"]
-
-        def norm_lokasi_ai(val):
-            if pd.isna(val):
-                return None
-            s = str(val).strip().lower()
-            if s == "gedung a":
-                return "Gedung A"
-            if s == "gedung c":
-                return "Gedung C"
-            if s == "huni":
-                return "Huni"
-            return None
-
-        df_loc_src = df_h_filtered.copy()
-        df_loc_src['Lokasi_Clean'] = df_loc_src['Lokasi_AI'].apply(norm_lokasi_ai)
-        df_loc_src = df_loc_src[
-            df_loc_src['Lokasi_Clean'].isin(lokasi_target) &
-            df_loc_src['Bulan_AF'].notna()
-        ].copy()
-
         if not df_loc_src.empty:
             loc_bulanan = (
                 df_loc_src.groupby(['Bulan_AF', 'Lokasi_Clean'], as_index=False)['Sqft']
@@ -1054,7 +1091,6 @@ elif menu_pilihan == "2. Hasil Produksi":
             loc_bulanan = loc_bulanan.sort_values(['urutan', 'Lokasi'])
             loc_bulanan['Label_Segmen'] = loc_bulanan['Sqft'].apply(lambda v: f"{v:,.0f}" if v > 0 else "")
 
-            # Hitung total per bulan untuk menyesuaikan batas atas sumbu Y agar garis target 1.320.000 selalu terlihat
             total_per_bln_loc = loc_bulanan.groupby('Bulan')['Sqft'].sum().max()
             max_y_stack = max(TARGET_BULANAN_SQFT * 1.15, total_per_bln_loc * 1.18)
 
@@ -1071,7 +1107,7 @@ elif menu_pilihan == "2. Hasil Produksi":
                     "Gedung C": COLOR_TEAL,
                     "Huni": COLOR_MINT
                 },
-                height=430
+                height=440
             )
             fig_stack.update_traces(textposition='inside', insidetextanchor='middle')
             fig_stack.add_hline(
@@ -1094,33 +1130,48 @@ elif menu_pilihan == "2. Hasil Produksi":
         else:
             st.info("Tidak ada data Lokasi Gedung A, Gedung C, atau Huni pada filter yang dipilih.")
 
-    with col_pu_list:
-        df_pu_only = df_h_all_filtered[df_h_all_filtered['Jenis_PO_AH'] == 'PU'].copy()
-        total_pu_count = len(df_pu_only)
-        st.markdown(f"**List PU Dikerjakan — Detail Kolom AM (Total: {total_pu_count:,} PU)**")
+    with col_util_drum:
+        with st.container(border=True):
+            st.markdown(
+                f"<div style='text-align: center; font-size: 16px; font-weight: 700; color: {COLOR_NAVY}; margin-bottom: 4px;'>"
+                "⚙️ Overall % Pemakaian Drum per Lokasi</div>"
+                f"<div style='text-align: center; font-size: 11.5px; color: {COLOR_TEAL}; margin-bottom: 10px;'>"
+                "Rata-rata Realisasi Bulanan vs Kapasitas Target / Bulan</div>",
+                unsafe_allow_html=True
+            )
 
-        if not df_pu_only.empty:
-            df_pu_only['Detail_PU_AM'] = df_pu_only['Detail_AM'].fillna('(Kosong / Belum Diisi)')
-            pu_summary_am = (
-                df_pu_only.groupby('Detail_PU_AM', as_index=False)
-                .agg(
-                    Count=('Lot', 'count'),
-                    Total_Sqft=('Sqft', 'sum')
+            # Hitung jumlah periode (Tahun - Bulan) unik yang aktif pada data terfilter
+            if not df_loc_src.empty:
+                periode_unik = df_loc_src[['Tahun', 'Bulan_AF']].dropna().drop_duplicates()
+                jumlah_bulan_aktif = max(1, len(periode_unik))
+                sqft_per_lokasi = df_loc_src.groupby('Lokasi_Clean')['Sqft'].sum().to_dict()
+            else:
+                jumlah_bulan_aktif = 1
+                sqft_per_lokasi = {}
+
+            lokasi_styles = {
+                "Gedung A": (COLOR_NAVY, "rgba(18, 52, 88, 0.08)"),
+                "Gedung C": (COLOR_TEAL, "rgba(78, 141, 156, 0.14)"),
+                "Huni": (COLOR_MINT, "rgba(133, 199, 154, 0.24)"),
+            }
+
+            for lok_nama in lokasi_target:
+                target_bln = TARGET_LOKASI_BULANAN[lok_nama]
+                tot_sqft_lok = sqft_per_lokasi.get(lok_nama, 0.0)
+                avg_bln_lok = tot_sqft_lok / jumlah_bulan_aktif
+                pct_util = (avg_bln_lok / target_bln) * 100 if target_bln > 0 else 0.0
+                b_hex, bg_rgba = lokasi_styles[lok_nama]
+
+                st.markdown(
+                    render_drum_util_card(
+                        lokasi_nama=lok_nama,
+                        persen_val=pct_util,
+                        avg_bulanan=avg_bln_lok,
+                        target_bulanan=target_bln,
+                        total_sqft=tot_sqft_lok,
+                        n_bulan=jumlah_bulan_aktif,
+                        border_hex=b_hex,
+                        bg_rgba=bg_rgba
+                    ),
+                    unsafe_allow_html=True
                 )
-                .sort_values(['Count', 'Detail_PU_AM'], ascending=[False, True])
-            )
-            pu_summary_am = pu_summary_am.rename(columns={'Detail_PU_AM': 'Detail PU (Kolom AM)'})
-
-            st.dataframe(
-                pu_summary_am,
-                use_container_width=True,
-                height=430,
-                hide_index=True,
-                column_config={
-                    "Detail PU (Kolom AM)": st.column_config.TextColumn("Detail PU (Kolom AM)", width="large"),
-                    "Count": st.column_config.NumberColumn("Count", format="%,d"),
-                    "Total_Sqft": st.column_config.NumberColumn("Total Sqft", format="%,.2f"),
-                }
-            )
-        else:
-            st.info("Tidak ada data pengerjaan PU pada filter yang dipilih.")
