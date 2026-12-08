@@ -301,16 +301,36 @@ def load_data_hasil():
     else:
         df['Bulan_AF'] = df['Bulan'] if 'Bulan' in df.columns else pd.NA
 
-    # Ambil  (index ke-33, 'Jenis PO') & singkirkan '#VALUE!'
+    # Ambil Kolom AH (index ke-33, 'Jenis PO') & singkirkan '#VALUE!'
     if df.shape[1] > 33:
         kolom_ah = df.iloc[:, 33].fillna('').astype(str).str.strip().str.upper()
     elif 'Jenis PO' in df.columns:
         kolom_ah = df['Jenis PO'].fillna('').astype(str).str.strip().str.upper()
     else:
         kolom_ah = pd.Series([''] * len(df), index=df.index)
-
     df['Jenis_PO_AH'] = kolom_ah
+
+    # Ambil Kolom AI (index ke-34, 'Lokasi')
+    if df.shape[1] > 34:
+        kolom_ai = df.iloc[:, 34].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
+        kolom_ai[kolom_ai.isin(['nan', 'None', '<NA>', ''])] = pd.NA
+        df['Lokasi_AI'] = kolom_ai
+    elif 'Lokasi' in df.columns:
+        df['Lokasi_AI'] = df['Lokasi'].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
+    else:
+        df['Lokasi_AI'] = pd.NA
+
+    # Ambil Kolom AM (index ke-38) untuk detail PU
+    if df.shape[1] > 38:
+        kolom_am = df.iloc[:, 38].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
+        kolom_am[kolom_am.isin(['nan', 'None', '<NA>', '', '-'])] = pd.NA
+        df['Detail_AM'] = kolom_am
+    else:
+        df['Detail_AM'] = pd.NA
+
+    # Filter langsung: singkirkan '#VALUE!' dari Kolom AH dan Lokasi 'Lab' dari Kolom AI
     df = df[df['Jenis_PO_AH'] != '#VALUE!'].copy()
+    df = df[df['Lokasi_AI'].fillna('').astype(str).str.strip().str.upper() != 'LAB'].copy()
 
     # Hapus baris subtotal/total di baris ke-2 (yang kolom Lot & Artikel-nya kosong)
     df = df[df['Lot'].notna() | df['Artikel'].notna()].copy()
@@ -318,7 +338,7 @@ def load_data_hasil():
     text_cols = [
         'Tahun', 'Bulan', 'Bulan_AF', 'Week', 'Lot', 'Code', 'Lot Pecahan',
         'Artikel', 'Artikel Tanpa Origin', 'Origin', 'Jenis',
-        'Finish Grade', 'Drum', 'Operator I', 'Operator II', 'Jenis PO', 'Lokasi'
+        'Finish Grade', 'Drum', 'Operator I', 'Operator II', 'Jenis PO', 'Lokasi', 'No PU', 'Keterangan PU'
     ]
     for col in text_cols:
         if col in df.columns:
@@ -662,7 +682,7 @@ elif menu_pilihan == "2. Hasil Produksi":
         st.warning("⚠️ Data Hasil Produksi belum terbaca. Pastikan akses Google Sheets diatur ke **Anyone with the link (Viewer)**.")
         st.stop()
 
-    # Data utama (tanpa TRIAL / TRIAL PRODUKSI di Kolom AH) untuk scorecard & grafik produksi reguler
+    # Data utama (tanpa TRIAL / TRIAL PRODUKSI di Kolom AH dan tanpa Lab di Kolom AI)
     df_hasil = df_hasil_all[~df_hasil_all['Jenis_PO_AH'].str.contains('TRIAL', na=False)].copy()
 
     # --- 1. SCORECARD DATA HASIL PRODUKSI ---
@@ -676,7 +696,7 @@ elif menu_pilihan == "2. Hasil Produksi":
         st.markdown(
             f"<div style='font-size:15px; font-weight:700; color:{COLOR_NAVY}; margin-bottom:8px;'>"
             f"🔍 FILTER DATA HASIL PRODUKSI <span style='font-size:12px; font-weight:500; color:{COLOR_TEAL};'>"
-            "(Kosongkan untuk menampilkan semua data)</span></div>",
+            "(Kosongkan untuk menampilkan semua data • Data Lokasi Lab &amp; #VALUE! otomatis dikecualikan)</span></div>",
             unsafe_allow_html=True
         )
         hf1, hf2, hf3, hf4, hf5, hf6, hf7 = st.columns([0.85, 0.85, 0.8, 1.25, 1.55, 0.9, 0.9])
@@ -905,8 +925,8 @@ elif menu_pilihan == "2. Hasil Produksi":
 
     st.divider()
 
-    # --- 4. PERBANDINGAN PENGERJAAN PO VS PU VS TRIAL PRODUKSI (KOLOM AH) ---
-    st.subheader("⚖️ Perbandingan Pengerjaan: PO vs PU vs TRIAL PRODUKSI")
+    # --- 4. PERBANDINGAN PENGERJAAN PO VS PU VS TRIAL PRODUKSI (KOLOM AH + PERSENTASE) ---
+    st.subheader("⚖️ Perbandingan Pengerjaan: PO vs PU vs TRIAL PRODUKSI (Kolom AH)")
 
     def map_kategori_ah(val):
         s = str(val).strip().upper()
@@ -930,12 +950,17 @@ elif menu_pilihan == "2. Hasil Produksi":
             Total_Sqft=('Sqft', 'sum')
         )
     )
-    # Pastikan ketiga kategori selalu muncul berurutan
     template_ah = pd.DataFrame({'Kategori_AH': kategori_urutan})
     summary_ah = template_ah.merge(summary_ah, on='Kategori_AH', how='left').fillna({'Total_Lot': 0, 'Total_Sqft': 0.0})
     summary_ah['Total_Lot'] = summary_ah['Total_Lot'].astype(int)
-    summary_ah['Label_Lot'] = summary_ah['Total_Lot'].apply(lambda v: f"{v:,} Lot")
-    summary_ah['Label_Sqft'] = summary_ah['Total_Sqft'].apply(lambda v: f"{v:,.0f}")
+
+    sum_lot_all = summary_ah['Total_Lot'].sum()
+    sum_sqft_all = summary_ah['Total_Sqft'].sum()
+    summary_ah['Pct_Lot'] = (summary_ah['Total_Lot'] / sum_lot_all * 100) if sum_lot_all > 0 else 0.0
+    summary_ah['Pct_Sqft'] = (summary_ah['Total_Sqft'] / sum_sqft_all * 100) if sum_sqft_all > 0 else 0.0
+
+    summary_ah['Label_Lot'] = summary_ah.apply(lambda r: f"{r['Total_Lot']:,} Lot ({r['Pct_Lot']:.1f}%)", axis=1)
+    summary_ah['Label_Sqft'] = summary_ah.apply(lambda r: f"{r['Total_Sqft']:,.0f} ({r['Pct_Sqft']:.1f}%)", axis=1)
 
     ah_color_map = {
         "PO": COLOR_NAVY,
@@ -945,7 +970,7 @@ elif menu_pilihan == "2. Hasil Produksi":
 
     col_ah1, col_ah2 = st.columns(2)
     with col_ah1:
-        st.markdown("**Total Banyak Pengerjaan (Count Lot)**")
+        st.markdown("**Total Banyak Pengerjaan (Count Lot & Persentase)**")
         fig_ah_count = px.bar(
             summary_ah,
             x='Kategori_AH',
@@ -956,7 +981,7 @@ elif menu_pilihan == "2. Hasil Produksi":
             height=360
         )
         fig_ah_count.update_traces(textposition='outside', marker_line_color=COLOR_NAVY, marker_line_width=1)
-        max_lot_ah = max(5, summary_ah['Total_Lot'].max() * 1.18)
+        max_lot_ah = max(5, summary_ah['Total_Lot'].max() * 1.22)
         fig_ah_count.update_layout(
             margin=dict(t=25, b=15, l=10, r=10),
             xaxis_title="",
@@ -967,7 +992,7 @@ elif menu_pilihan == "2. Hasil Produksi":
         st.plotly_chart(fig_ah_count, use_container_width=True)
 
     with col_ah2:
-        st.markdown("**Total Sqft Pengerjaan (Sum Sqft)**")
+        st.markdown("**Total Sqft Pengerjaan (Sum Sqft & Persentase)**")
         fig_ah_sqft = px.bar(
             summary_ah,
             x='Kategori_AH',
@@ -978,7 +1003,7 @@ elif menu_pilihan == "2. Hasil Produksi":
             height=360
         )
         fig_ah_sqft.update_traces(textposition='outside', marker_line_color=COLOR_NAVY, marker_line_width=1)
-        max_sqft_ah = max(100, summary_ah['Total_Sqft'].max() * 1.18)
+        max_sqft_ah = max(100, summary_ah['Total_Sqft'].max() * 1.22)
         fig_ah_sqft.update_layout(
             margin=dict(t=25, b=15, l=10, r=10),
             xaxis_title="",
@@ -987,3 +1012,115 @@ elif menu_pilihan == "2. Hasil Produksi":
             showlegend=False
         )
         st.plotly_chart(fig_ah_sqft, use_container_width=True)
+
+    st.divider()
+
+    # --- 5. STACKED CHART LOKASI (GEDUNG A, GEDUNG C, HUNI) PER BULAN & TABEL LIST PU (KOLOM AM) ---
+    st.subheader("🏢 Distribusi Lokasi Produksi per Bulan & List Detail PU")
+    col_stack, col_pu_list = st.columns([1.45, 1.0])
+
+    with col_stack:
+        st.markdown("**Total Sqft per Bulan berdasarkan Lokasi: Gedung A, Gedung C, dan Huni (Target: 1.320.000 Sqft)**")
+        lokasi_target = ["Gedung A", "Gedung C", "Huni"]
+
+        def norm_lokasi_ai(val):
+            if pd.isna(val):
+                return None
+            s = str(val).strip().lower()
+            if s == "gedung a":
+                return "Gedung A"
+            if s == "gedung c":
+                return "Gedung C"
+            if s == "huni":
+                return "Huni"
+            return None
+
+        df_loc_src = df_h_filtered.copy()
+        df_loc_src['Lokasi_Clean'] = df_loc_src['Lokasi_AI'].apply(norm_lokasi_ai)
+        df_loc_src = df_loc_src[
+            df_loc_src['Lokasi_Clean'].isin(lokasi_target) &
+            df_loc_src['Bulan_AF'].notna()
+        ].copy()
+
+        if not df_loc_src.empty:
+            loc_bulanan = (
+                df_loc_src.groupby(['Bulan_AF', 'Lokasi_Clean'], as_index=False)['Sqft']
+                .sum()
+                .rename(columns={'Bulan_AF': 'Bulan', 'Lokasi_Clean': 'Lokasi'})
+            )
+            loc_bulanan['urutan'] = loc_bulanan['Bulan'].apply(
+                lambda x: URUTAN_BULAN_SINGKAT.index(x) if x in URUTAN_BULAN_SINGKAT else 99
+            )
+            loc_bulanan = loc_bulanan.sort_values(['urutan', 'Lokasi'])
+            loc_bulanan['Label_Segmen'] = loc_bulanan['Sqft'].apply(lambda v: f"{v:,.0f}" if v > 0 else "")
+
+            # Hitung total per bulan untuk menyesuaikan batas atas sumbu Y agar garis target 1.320.000 selalu terlihat
+            total_per_bln_loc = loc_bulanan.groupby('Bulan')['Sqft'].sum().max()
+            max_y_stack = max(TARGET_BULANAN_SQFT * 1.15, total_per_bln_loc * 1.18)
+
+            fig_stack = px.bar(
+                loc_bulanan,
+                x='Bulan',
+                y='Sqft',
+                color='Lokasi',
+                text='Label_Segmen',
+                barmode='stack',
+                category_orders={'Lokasi': lokasi_target},
+                color_discrete_map={
+                    "Gedung A": COLOR_NAVY,
+                    "Gedung C": COLOR_TEAL,
+                    "Huni": COLOR_MINT
+                },
+                height=430
+            )
+            fig_stack.update_traces(textposition='inside', insidetextanchor='middle')
+            fig_stack.add_hline(
+                y=TARGET_BULANAN_SQFT,
+                line_dash="dash",
+                line_color=COLOR_NAVY,
+                line_width=2,
+                annotation_text="Target: 1.320.000 Sqft",
+                annotation_position="top right",
+                annotation_font=dict(color=COLOR_NAVY, size=12)
+            )
+            fig_stack.update_layout(
+                margin=dict(t=30, b=20, l=10, r=10),
+                xaxis_title="",
+                yaxis_title="Total Sqft",
+                yaxis_range=[0, max_y_stack],
+                legend_title="Lokasi (Kolom AI)"
+            )
+            st.plotly_chart(fig_stack, use_container_width=True)
+        else:
+            st.info("Tidak ada data Lokasi Gedung A, Gedung C, atau Huni pada filter yang dipilih.")
+
+    with col_pu_list:
+        df_pu_only = df_h_all_filtered[df_h_all_filtered['Jenis_PO_AH'] == 'PU'].copy()
+        total_pu_count = len(df_pu_only)
+        st.markdown(f"**List PU Dikerjakan — Detail Kolom AM (Total: {total_pu_count:,} PU)**")
+
+        if not df_pu_only.empty:
+            df_pu_only['Detail_PU_AM'] = df_pu_only['Detail_AM'].fillna('(Kosong / Belum Diisi)')
+            pu_summary_am = (
+                df_pu_only.groupby('Detail_PU_AM', as_index=False)
+                .agg(
+                    Count=('Lot', 'count'),
+                    Total_Sqft=('Sqft', 'sum')
+                )
+                .sort_values(['Count', 'Detail_PU_AM'], ascending=[False, True])
+            )
+            pu_summary_am = pu_summary_am.rename(columns={'Detail_PU_AM': 'Detail PU (Kolom AM)'})
+
+            st.dataframe(
+                pu_summary_am,
+                use_container_width=True,
+                height=430,
+                hide_index=True,
+                column_config={
+                    "Detail PU (Kolom AM)": st.column_config.TextColumn("Detail PU (Kolom AM)", width="large"),
+                    "Count": st.column_config.NumberColumn("Count", format="%,d"),
+                    "Total_Sqft": st.column_config.NumberColumn("Total Sqft", format="%,.2f"),
+                }
+            )
+        else:
+            st.info("Tidak ada data pengerjaan PU pada filter yang dipilih.")
