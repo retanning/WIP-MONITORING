@@ -9,36 +9,43 @@ import re
 # --- KONFIGURASI HALAMAN ---
 st.set_page_config(page_title="DASHBOARD RETANNING", layout="wide")
 
-# --- CSS GLOBAL UNTUK PALET #4E8D9C & #85C79A ---
+# --- PALET WARNA UTAMA ---
+COLOR_NAVY = "#123458"
+COLOR_TEAL = "#4E8D9C"
+COLOR_MINT = "#85C79A"
+COLOR_CREAM = "#EDF7BD"
+
+# --- CSS GLOBAL UNTUK PALET #123458, #4E8D9C, #85C79A, #EDF7BD ---
 st.markdown(
-    """
+    f"""
     <style>
-    /* Styling kotak berbingkai agar selaras dengan scorecard #4E8D9C & #85C79A */
-    div[data-testid="stVerticalBlockBorderWrapper"] {
-        border: 2px solid #4E8D9C !important;
-        border-left: 7px solid #85C79A !important;
-        background-color: rgba(78, 141, 156, 0.07) !important;
+    /* Styling kotak berbingkai agar selaras dengan palet utama */
+    div[data-testid="stVerticalBlockBorderWrapper"] {{
+        border: 2px solid {COLOR_TEAL} !important;
+        border-left: 7px solid {COLOR_NAVY} !important;
+        background-color: rgba(237, 247, 189, 0.22) !important;
         border-radius: 10px !important;
         padding: 12px 16px !important;
-        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06) !important;
-    }
+        box-shadow: 0 2px 6px rgba(18, 52, 88, 0.08) !important;
+    }}
     /* Warna tag pilihan multiselect */
-    span[data-baseweb="tag"] {
-        background-color: #4E8D9C !important;
-        color: #ffffff !important;
-    }
+    span[data-baseweb="tag"] {{
+        background-color: {COLOR_NAVY} !important;
+        color: {COLOR_CREAM} !important;
+    }}
     /* Merapikan jarak label filter agar 1 baris tetap proporsional */
-    div[data-testid="stMultiSelect"] label p {
+    div[data-testid="stMultiSelect"] label p {{
         font-size: 13px !important;
         font-weight: 600 !important;
-    }
+        color: {COLOR_NAVY} !important;
+    }}
     </style>
     """,
     unsafe_allow_html=True
 )
 
 # --- SIDEBAR MENU NAVIGASI ---
-st.sidebar.markdown("## 📂 Menu Dashboard")
+st.sidebar.markdown(f"<h2 style='color:{COLOR_NAVY}; margin-bottom:4px;'>📂 Menu Dashboard</h2>", unsafe_allow_html=True)
 menu_pilihan = st.sidebar.radio(
     "Pilih Halaman:",
     options=["1. WIP Produksi", "2. Hasil Produksi"],
@@ -107,20 +114,25 @@ BULAN_KE_ANGKA = {
     "des": 12, "dec": 12, "december": 12, "desember": 12
 }
 
+KUARTAL_DEFINISI = [
+    ("Q1 (Januari – Maret)", [(1, "Jan"), (2, "Feb"), (3, "Mar")]),
+    ("Q2 (April – Juni)", [(4, "Apr"), (5, "Mei"), (6, "Jun")]),
+    ("Q3 (Juli – September)", [(7, "Jul"), (8, "Agu"), (9, "Sep")]),
+    ("Q4 (Oktober – Desember)", [(10, "Okt"), (11, "Nov"), (12, "Des")]),
+]
+
 PALETTE_PO = [
-    ("#DBEAFE", "#1E3A8A"), ("#FEF3C7", "#78350F"), ("#DCFCE7", "#14532D"),
-    ("#FCE7F3", "#831843"), ("#E0E7FF", "#312E81"), ("#FFEDD5", "#7C2D12"),
-    ("#CCFBF1", "#134E4A"), ("#F3E8FF", "#581C87"), ("#FEE2E2", "#7F1D1D"),
-    ("#ECFCCB", "#365314"), ("#CFFAFE", "#164E63"), ("#FAE8FF", "#701A75"),
-    ("#FEF9C3", "#713F12"), ("#E2E8F0", "#0F172A"), ("#D1FAE5", "#064E3B"),
-    ("#FFE4E6", "#881337")
+    ("#EDF7BD", "#123458"), ("#D5ECE8", "#123458"), ("#DCF3E3", "#123458"),
+    ("#DCE6F2", "#123458"), ("#E3F1D5", "#123458"), ("#CBE4E8", "#123458"),
+    ("#D2ECD9", "#123458"), ("#E8F4C8", "#123458"), ("#D8E8EE", "#123458"),
+    ("#CDE9DF", "#123458")
 ]
 
 def format_tgl_indo(dt, multiline=False):
     hari = HARI_INDO[dt.weekday()]
     tgl = f"{dt.day} {BULAN_INDO[dt.month]} {dt.year}"
     if multiline:
-        return f"<span style='font-size:11px; color:#93c5fd;'>{hari}</span><br>{tgl}"
+        return f"<span style='font-size:11px; color:{COLOR_CREAM};'>{hari}</span><br>{tgl}"
     return f"{hari}, {tgl}"
 
 def parse_indo_number(val):
@@ -191,44 +203,47 @@ def render_header(judul_halaman):
             <div style="width: 100%; margin-bottom: 14px;">
                 <img src="data:image/png;base64,{img_base64}"
                      style="width: 100%; height: 250px; object-fit: cover; object-position: center 8%;
-                            border-radius: 12px; border: 2px solid #4E8D9C;
-                            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);" />
+                            border-radius: 12px; border: 2px solid {COLOR_NAVY};
+                            box-shadow: 0 4px 12px rgba(18, 52, 88, 0.18);" />
             </div>
             """,
             unsafe_allow_html=True
         )
     st.markdown(
-        f"<h1 style='margin: 0 0 6px 0; padding: 0; letter-spacing: 0.6px;'>{judul_halaman}</h1>",
+        f"<h1 style='margin: 0 0 6px 0; padding: 0; letter-spacing: 0.6px; color: {COLOR_NAVY};'>{judul_halaman}</h1>",
         unsafe_allow_html=True
     )
     st.divider()
 
-def render_kpi_card(label, value, border_hex, bg_rgba, accent_hex, subtext=None):
+def render_kpi_card(label, value, border_hex, bg_rgba, accent_hex, subtext=None, compact=False):
     sub_html = (
-        f"<div style='font-size: 12px; opacity: 0.8; margin-top: 4px;'>{subtext}</div>"
+        f"<div style='font-size: 11px; color: {COLOR_NAVY}; opacity: 0.85; margin-top: 3px;'>{subtext}</div>"
         if subtext else ""
     )
+    pad = "12px 12px" if compact else "16px 18px"
+    val_size = "21px" if compact else "26px"
     return f"""
     <div style="
         border: 2px solid {border_hex};
-        border-left: 7px solid {border_hex};
+        border-left: 6px solid {border_hex};
         background-color: {bg_rgba};
         border-radius: 10px;
-        padding: 16px 18px;
-        margin-bottom: 8px;
-        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+        padding: {pad};
+        margin-bottom: 6px;
+        box-shadow: 0 2px 6px rgba(18, 52, 88, 0.08);
     ">
         <div style="
-            font-size: 13px;
-            font-weight: 600;
+            font-size: 12px;
+            font-weight: 700;
             color: {accent_hex};
             letter-spacing: 0.3px;
-            margin-bottom: 6px;
+            margin-bottom: 4px;
             text-transform: uppercase;
         ">{label}</div>
         <div style="
-            font-size: 26px;
+            font-size: {val_size};
             font-weight: 700;
+            color: {COLOR_NAVY};
             line-height: 1.2;
         ">{value}</div>
         {sub_html}
@@ -286,13 +301,16 @@ def load_data_hasil():
     else:
         df['Bulan_AF'] = df['Bulan'] if 'Bulan' in df.columns else pd.NA
 
-    # Filter langsung dari Kolom AH (index ke-33, 'Jenis PO'): kecualikan 'TRIAL' & '#VALUE!'
+    # Ambil Kolom AH (index ke-33, 'Jenis PO') & singkirkan '#VALUE!'
     if df.shape[1] > 33:
         kolom_ah = df.iloc[:, 33].fillna('').astype(str).str.strip().str.upper()
-        df = df[~kolom_ah.isin(['TRIAL', '#VALUE!'])].copy()
     elif 'Jenis PO' in df.columns:
         kolom_ah = df['Jenis PO'].fillna('').astype(str).str.strip().str.upper()
-        df = df[~kolom_ah.isin(['TRIAL', '#VALUE!'])].copy()
+    else:
+        kolom_ah = pd.Series([''] * len(df), index=df.index)
+
+    df['Jenis_PO_AH'] = kolom_ah
+    df = df[df['Jenis_PO_AH'] != '#VALUE!'].copy()
 
     # Hapus baris subtotal/total di baris ke-2 (yang kolom Lot & Artikel-nya kosong)
     df = df[df['Lot'].notna() | df['Artikel'].notna()].copy()
@@ -346,8 +364,8 @@ if menu_pilihan == "1. WIP Produksi":
     # --- FILTER DATA WIP ---
     with st.container(border=True):
         st.markdown(
-            "<div style='font-size:15px; font-weight:700; color:#4E8D9C; margin-bottom:8px;'>"
-            "🔍 FILTER DATA WIP <span style='font-size:12px; font-weight:400; color:#85C79A;'>"
+            f"<div style='font-size:15px; font-weight:700; color:{COLOR_NAVY}; margin-bottom:8px;'>"
+            f"🔍 FILTER DATA WIP <span style='font-size:12px; font-weight:500; color:{COLOR_TEAL};'>"
             "(Kosongkan untuk menampilkan semua data)</span></div>",
             unsafe_allow_html=True
         )
@@ -395,14 +413,14 @@ if menu_pilihan == "1. WIP Produksi":
     with kpi_placeholder:
         c1, c2, c3, c4 = st.columns(4)
         with c1:
-            st.markdown(render_kpi_card("Total Lot / PO", f"{len(df_filtered):,}", "#4E8D9C", "rgba(78, 141, 156, 0.14)", "#4E8D9C"), unsafe_allow_html=True)
+            st.markdown(render_kpi_card("Total Lot / PO", f"{len(df_filtered):,}", COLOR_NAVY, "rgba(18, 52, 88, 0.08)", COLOR_NAVY), unsafe_allow_html=True)
         with c2:
-            st.markdown(render_kpi_card("Total Lembar", f"{df_filtered['Lembar'].sum():,.0f}", "#85C79A", "rgba(133, 199, 154, 0.14)", "#85C79A"), unsafe_allow_html=True)
+            st.markdown(render_kpi_card("Total Lembar", f"{df_filtered['Lembar'].sum():,.0f}", COLOR_TEAL, "rgba(78, 141, 156, 0.12)", COLOR_TEAL), unsafe_allow_html=True)
         with c3:
-            st.markdown(render_kpi_card("Total Sqft", f"{df_filtered['Sqft'].sum():,.0f}", "#4E8D9C", "rgba(78, 141, 156, 0.14)", "#4E8D9C"), unsafe_allow_html=True)
+            st.markdown(render_kpi_card("Total Sqft", f"{df_filtered['Sqft'].sum():,.0f}", COLOR_MINT, "rgba(133, 199, 154, 0.18)", COLOR_NAVY), unsafe_allow_html=True)
         with c4:
             ld_val = f"{df_filtered['LD Stock'].mean():.1f} Hari" if not df_filtered.empty else "0.0 Hari"
-            st.markdown(render_kpi_card("Rata-rata LD Stock", ld_val, "#85C79A", "rgba(133, 199, 154, 0.14)", "#85C79A"), unsafe_allow_html=True)
+            st.markdown(render_kpi_card("Rata-rata LD Stock", ld_val, COLOR_TEAL, "rgba(237, 247, 189, 0.45)", COLOR_NAVY), unsafe_allow_html=True)
 
     st.divider()
 
@@ -423,7 +441,15 @@ if menu_pilihan == "1. WIP Produksi":
         ).sort_values('Jumlah_PO', ascending=False)
 
         if not wip_summary.empty:
-            fig_wip = px.bar(wip_summary, x='WIP', y='Jumlah_PO', color='WIP', text='Jumlah_PO', height=420)
+            fig_wip = px.bar(
+                wip_summary,
+                x='WIP',
+                y='Jumlah_PO',
+                color='WIP',
+                text='Jumlah_PO',
+                color_discrete_sequence=[COLOR_NAVY, COLOR_TEAL, COLOR_MINT, COLOR_CREAM],
+                height=420
+            )
             fig_wip.update_traces(textposition='outside')
             fig_wip.update_layout(margin=dict(t=20, b=20, l=10, r=10), showlegend=False)
             st.plotly_chart(fig_wip, use_container_width=True)
@@ -518,71 +544,71 @@ if menu_pilihan == "1. WIP Produksi":
         else:
             date_cols = pd.date_range(pd.to_datetime(tgl_mulai), pd.to_datetime(tgl_selesai), freq='D')
 
-            css = """
+            css = f"""
             <style>
-            .gantt-wrapper {
+            .gantt-wrapper {{
                 width: 100%;
                 overflow-x: auto;
                 max-height: 760px;
                 overflow-y: auto;
-                border: 1px solid #cbd5e1;
+                border: 2px solid {COLOR_TEAL};
                 border-radius: 8px;
                 background: #ffffff;
-            }
-            .gantt-table {
+            }}
+            .gantt-table {{
                 border-collapse: separate;
                 border-spacing: 0;
                 width: max-content;
                 font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
                 font-size: 12px;
-            }
-            .gantt-table th, .gantt-table td {
+            }}
+            .gantt-table th, .gantt-table td {{
                 border-right: 1px solid #cbd5e1;
                 border-bottom: 1px solid #cbd5e1;
                 padding: 8px 10px;
                 text-align: center;
                 vertical-align: middle;
-            }
-            .gantt-table thead th {
+            }}
+            .gantt-table thead th {{
                 position: sticky;
                 top: 0;
-                background: #1e293b;
+                background: {COLOR_TEAL};
                 color: #ffffff;
                 font-weight: 600;
                 z-index: 2;
                 min-width: 155px;
                 white-space: nowrap;
                 line-height: 1.3;
-            }
-            .gantt-table thead th.sticky-col {
+            }}
+            .gantt-table thead th.sticky-col {{
                 left: 0;
                 z-index: 4;
                 min-width: 105px;
-                background: #0f172a;
-            }
-            .gantt-table tbody td.sticky-col {
+                background: {COLOR_NAVY};
+            }}
+            .gantt-table tbody td.sticky-col {{
                 position: sticky;
                 left: 0;
-                background: #f8fafc;
-                color: #0f172a;
+                background: #f4f9f9;
+                color: {COLOR_NAVY};
                 font-weight: 700;
                 text-align: left;
                 z-index: 3;
                 min-width: 105px;
-                border-right: 2px solid #94a3b8;
-            }
-            .gantt-cell-filled {
+                border-right: 2px solid {COLOR_TEAL};
+            }}
+            .gantt-cell-filled {{
                 font-weight: 600;
                 line-height: 1.35;
                 min-width: 155px;
                 max-width: 185px;
                 word-wrap: break-word;
-            }
-            .gantt-cell-empty {
+            }}
+            .gantt-cell-empty {{
                 background: #ffffff;
                 color: #cbd5e1;
                 min-width: 155px;
-            }
+            }}
             </style>
             """
 
@@ -597,7 +623,7 @@ if menu_pilihan == "1. WIP Produksi":
                     entry = schedule.get((drum, d))
                     if entry:
                         _, items = entry
-                        bg_color, txt_color = po_color_map.get(items[-1][1], ("#DBEAFE", "#1E3A8A"))
+                        bg_color, txt_color = po_color_map.get(items[-1][1], ("#EDF7BD", "#123458"))
                         cell_text = " / ".join(html.escape(lbl) for lbl, _ in items)
                         tooltip = f"{drum} | {format_tgl_indo(d)} | {cell_text}"
                         row_html += (
@@ -621,20 +647,23 @@ if menu_pilihan == "1. WIP Produksi":
 
 
 # ==============================================================================
-# HALAMAN 2: HASIL PRODUKSI (SHEET 'Retanning' - FILTER KOLOM AH != TRIAL & #VALUE!)
+# HALAMAN 2: HASIL PRODUKSI (SHEET 'Retanning')
 # ==============================================================================
 elif menu_pilihan == "2. Hasil Produksi":
     render_header("DASHBOARD HASIL PRODUKSI RETANNING")
 
     try:
-        df_hasil = load_data_hasil()
+        df_hasil_all = load_data_hasil()
     except Exception as e:
         st.error(f"Gagal membaca data Hasil Produksi dari Google Sheets: {e}")
         st.stop()
 
-    if df_hasil is None or df_hasil.empty:
+    if df_hasil_all is None or df_hasil_all.empty:
         st.warning("⚠️ Data Hasil Produksi belum terbaca. Pastikan akses Google Sheets diatur ke **Anyone with the link (Viewer)**.")
         st.stop()
+
+    # Data utama (tanpa TRIAL / TRIAL PRODUKSI di Kolom AH) untuk scorecard & grafik produksi reguler
+    df_hasil = df_hasil_all[~df_hasil_all['Jenis_PO_AH'].str.contains('TRIAL', na=False)].copy()
 
     # --- 1. SCORECARD DATA HASIL PRODUKSI ---
     st.subheader("📌 Data Hasil Produksi (Retanning)")
@@ -642,12 +671,12 @@ elif menu_pilihan == "2. Hasil Produksi":
 
     st.write("")
 
-    # --- FILTER DATA HASIL PRODUKSI (1 BARIS PENUH DENGAN PALET #4E8D9C & #85C79A) ---
+    # --- FILTER DATA HASIL PRODUKSI (1 BARIS PENUH) ---
     with st.container(border=True):
         st.markdown(
-            "<div style='font-size:15px; font-weight:700; color:#4E8D9C; margin-bottom:8px;'>"
-            "🔍 FILTER DATA HASIL PRODUKSI <span style='font-size:12px; font-weight:400; color:#85C79A;'>"
-            "(Kosongkan untuk menampilkan semua data • Data TRIAL &amp; #VALUE! pada Kolom AH otomatis dikecualikan)</span></div>",
+            f"<div style='font-size:15px; font-weight:700; color:{COLOR_NAVY}; margin-bottom:8px;'>"
+            f"🔍 FILTER DATA HASIL PRODUKSI <span style='font-size:12px; font-weight:500; color:{COLOR_TEAL};'>"
+            "(Kosongkan untuk menampilkan semua data)</span></div>",
             unsafe_allow_html=True
         )
         hf1, hf2, hf3, hf4, hf5, hf6, hf7 = st.columns([0.85, 0.85, 0.8, 1.25, 1.55, 0.9, 0.9])
@@ -676,40 +705,43 @@ elif menu_pilihan == "2. Hasil Produksi":
             jenis_list = sorted(df_hasil['Jenis'].dropna().unique())
             sel_jenis = st.multiselect("Jenis", options=jenis_list, default=[], placeholder="Semua")
 
-    # Data terfilter tanpa filter Tahun (khusus untuk 3 Pie Chart perbandingan 2024 - 2026)
-    df_h_no_year = df_hasil.copy()
-    if sel_bulan:
-        df_h_no_year = df_h_no_year[df_h_no_year['Bulan_AF'].isin(sel_bulan)]
-    if sel_week:
-        df_h_no_year = df_h_no_year[df_h_no_year['Week'].isin(sel_week)]
-    if sel_lot:
-        df_h_no_year = df_h_no_year[df_h_no_year['Lot'].isin(sel_lot)]
-    if sel_art_h:
-        df_h_no_year = df_h_no_year[df_h_no_year['Artikel'].isin(sel_art_h)]
-    if sel_orig_h:
-        df_h_no_year = df_h_no_year[df_h_no_year['Origin'].isin(sel_orig_h)]
-    if sel_jenis:
-        df_h_no_year = df_h_no_year[df_h_no_year['Jenis'].isin(sel_jenis)]
+    def apply_common_filters(df_src, include_year=True):
+        out = df_src.copy()
+        if include_year and sel_tahun:
+            out = out[out['Tahun'].isin(sel_tahun)]
+        if sel_bulan:
+            out = out[out['Bulan_AF'].isin(sel_bulan)]
+        if sel_week:
+            out = out[out['Week'].isin(sel_week)]
+        if sel_lot:
+            out = out[out['Lot'].isin(sel_lot)]
+        if sel_art_h:
+            out = out[out['Artikel'].isin(sel_art_h)]
+        if sel_orig_h:
+            out = out[out['Origin'].isin(sel_orig_h)]
+        if sel_jenis:
+            out = out[out['Jenis'].isin(sel_jenis)]
+        return out
 
-    df_h_filtered = df_h_no_year.copy()
-    if sel_tahun:
-        df_h_filtered = df_h_filtered[df_h_filtered['Tahun'].isin(sel_tahun)]
+    df_h_no_year = apply_common_filters(df_hasil, include_year=False)
+    df_h_filtered = apply_common_filters(df_hasil, include_year=True)
+    df_h_all_filtered = apply_common_filters(df_hasil_all, include_year=True)
 
     with kpi_hasil_placeholder:
         hc1, hc2, hc3, hc4 = st.columns(4)
         with hc1:
-            st.markdown(render_kpi_card("Total Lot Selesai", f"{len(df_h_filtered):,}", "#4E8D9C", "rgba(78, 141, 156, 0.14)", "#4E8D9C"), unsafe_allow_html=True)
+            st.markdown(render_kpi_card("Total Lot Selesai", f"{len(df_h_filtered):,}", COLOR_NAVY, "rgba(18, 52, 88, 0.08)", COLOR_NAVY), unsafe_allow_html=True)
         with hc2:
-            st.markdown(render_kpi_card("Total Lembar", f"{df_h_filtered['Lembar'].sum():,.0f}", "#85C79A", "rgba(133, 199, 154, 0.14)", "#85C79A"), unsafe_allow_html=True)
+            st.markdown(render_kpi_card("Total Lembar", f"{df_h_filtered['Lembar'].sum():,.0f}", COLOR_TEAL, "rgba(78, 141, 156, 0.12)", COLOR_TEAL), unsafe_allow_html=True)
         with hc3:
-            st.markdown(render_kpi_card("Total Sqft", f"{df_h_filtered['Sqft'].sum():,.0f}", "#4E8D9C", "rgba(78, 141, 156, 0.14)", "#4E8D9C"), unsafe_allow_html=True)
+            st.markdown(render_kpi_card("Total Sqft", f"{df_h_filtered['Sqft'].sum():,.0f}", COLOR_MINT, "rgba(133, 199, 154, 0.18)", COLOR_NAVY), unsafe_allow_html=True)
         with hc4:
             rata_sqft = (df_h_filtered['Sqft'].sum() / len(df_h_filtered)) if not df_h_filtered.empty else 0.0
-            st.markdown(render_kpi_card("Rata-rata Sqft / Lot", f"{rata_sqft:,.1f}", "#85C79A", "rgba(133, 199, 154, 0.14)", "#85C79A"), unsafe_allow_html=True)
+            st.markdown(render_kpi_card("Rata-rata Sqft / Lot", f"{rata_sqft:,.1f}", COLOR_TEAL, "rgba(237, 247, 189, 0.45)", COLOR_NAVY), unsafe_allow_html=True)
 
     st.divider()
 
-    # --- 2. GRAFIK TOTAL SQFT PER BULAN & SCORECARD PERSENTASE 6 BULAN TERAKHIR ---
+    # --- 2. GRAFIK TOTAL SQFT PER BULAN & SCORECARD PERSENTASE PER KUARTAL (JAN - DES) ---
     st.subheader("📊 Grafik Ringkasan Hasil Produksi Retanning")
 
     if not df_h_filtered.empty and df_h_filtered['Bulan_AF'].notna().any():
@@ -726,10 +758,10 @@ elif menu_pilihan == "2. Hasil Produksi":
             x='Bulan',
             y='Sqft',
             text='Label_Sqft',
-            color_discrete_sequence=["#4E8D9C"],
+            color_discrete_sequence=[COLOR_TEAL],
             height=360
         )
-        fig_bln.update_traces(textposition='outside')
+        fig_bln.update_traces(textposition='outside', marker_line_color=COLOR_NAVY, marker_line_width=1)
         fig_bln.update_layout(
             margin=dict(t=25, b=15, l=10, r=10),
             yaxis_title="Total Sqft",
@@ -737,43 +769,54 @@ elif menu_pilihan == "2. Hasil Produksi":
         )
         st.plotly_chart(fig_bln, use_container_width=True)
 
-        # B. Scorecard Persentase Pencapaian Target (6 Bulan Terakhir, Target: 1.320.000 Sqft)
-        st.markdown("**Persentase Pencapaian Target Produksi — 6 Bulan Terakhir (Target: 1.320.000 Sqft / Bulan)**")
-        df_6bln_src = df_h_filtered[df_h_filtered['Bulan_AF'].notna()].copy()
-        df_6bln_src['tahun_num'] = df_6bln_src['Tahun'].apply(
-            lambda y: int(float(y)) if pd.notna(y) and str(y).replace('.', '', 1).isdigit() else 0
-        )
-        df_6bln_src['bulan_num'] = df_6bln_src['Bulan_AF'].apply(
+        # B. Scorecard Persentase Pencapaian Target per Kuartal (Januari - Desember, Target: 1.320.000 Sqft)
+        st.markdown("**Persentase Pencapaian Target Produksi per Kuartal — Januari – Desember (Target: 1.320.000 Sqft / Bulan)**")
+        df_q_src = df_h_filtered[df_h_filtered['Bulan_AF'].notna()].copy()
+        df_q_src['bulan_num'] = df_q_src['Bulan_AF'].apply(
             lambda b: BULAN_KE_ANGKA.get(str(b).strip().lower(), 99)
         )
+        sqft_per_bulan_num = df_q_src.groupby('bulan_num')['Sqft'].sum().to_dict()
 
-        bulanan_kronologis = (
-            df_6bln_src.groupby(['tahun_num', 'bulan_num', 'Tahun', 'Bulan_AF'], as_index=False)['Sqft']
-            .sum()
-            .sort_values(['tahun_num', 'bulan_num'], ascending=[True, True])
-            .tail(6)
-        )
+        q_row1 = st.columns(2)
+        q_row2 = st.columns(2)
+        q_containers = [q_row1[0], q_row1[1], q_row2[0], q_row2[1]]
 
-        if not bulanan_kronologis.empty:
-            pct_cols = st.columns(len(bulanan_kronologis))
-            for idx, (_, row_b) in enumerate(bulanan_kronologis.iterrows()):
-                persen_val = (row_b['Sqft'] / TARGET_BULANAN_SQFT) * 100
-                thn_str = str(row_b['Tahun']) if pd.notna(row_b['Tahun']) else ""
-                label_bln = f"{row_b['Bulan_AF']} {thn_str}".strip()
-                sub_sqft = f"{row_b['Sqft']:,.0f} Sqft"
-                border_c = "#4E8D9C" if idx % 2 == 0 else "#85C79A"
-                bg_c = "rgba(78, 141, 156, 0.14)" if idx % 2 == 0 else "rgba(133, 199, 154, 0.14)"
-                with pct_cols[idx]:
+        for q_idx, (q_title, bulan_items) in enumerate(KUARTAL_DEFINISI):
+            with q_containers[q_idx]:
+                with st.container(border=True):
                     st.markdown(
-                        render_kpi_card(label_bln, f"{persen_val:.1f}%", border_c, bg_c, border_c, subtext=sub_sqft),
+                        f"<div style='text-align:center; font-size:15px; font-weight:700; color:{COLOR_NAVY}; margin-bottom:8px;'>"
+                        f"{q_title}</div>",
                         unsafe_allow_html=True
                     )
+                    m_cols = st.columns(3)
+                    for m_idx, (b_num, b_nama) in enumerate(bulan_items):
+                        sqft_val = sqft_per_bulan_num.get(b_num, 0.0)
+                        persen_val = (sqft_val / TARGET_BULANAN_SQFT) * 100
+                        border_c = COLOR_NAVY if m_idx == 0 else (COLOR_TEAL if m_idx == 1 else COLOR_MINT)
+                        bg_c = (
+                            "rgba(18, 52, 88, 0.08)" if m_idx == 0
+                            else ("rgba(78, 141, 156, 0.14)" if m_idx == 1 else "rgba(133, 199, 154, 0.22)")
+                        )
+                        with m_cols[m_idx]:
+                            st.markdown(
+                                render_kpi_card(
+                                    b_nama,
+                                    f"{persen_val:.1f}%",
+                                    border_c,
+                                    bg_c,
+                                    COLOR_NAVY,
+                                    subtext=f"{sqft_val:,.0f} Sqft",
+                                    compact=True
+                                ),
+                                unsafe_allow_html=True
+                            )
     else:
         st.info("Tidak ada data bulanan pada filter yang dipilih.")
 
     st.divider()
 
-    # --- 3. GRAFIK PENGERJAAN PER WEEK & 3 PIE CHART SHEEP VS GOAT (2024 - 2026) ---
+    # --- 3. GRAFIK LINE PENGERJAAN PER WEEK & 3 PIE CHART SHEEP VS GOAT (2024 - 2026) ---
     col_week, col_pie_area = st.columns([1.1, 1.4])
 
     with col_week:
@@ -787,19 +830,26 @@ elif menu_pilihan == "2. Hasil Produksi":
             mingguan['Week_Label'] = mingguan['Week'].apply(lambda w: f"W{w}")
             mingguan['Label_Sqft'] = mingguan['Sqft'].apply(lambda v: f"{v:,.0f}")
 
-            fig_week = px.bar(
+            fig_week = px.line(
                 mingguan,
                 x='Week_Label',
                 y='Sqft',
                 text='Label_Sqft',
-                color_discrete_sequence=["#4E8D9C"],
-                height=380
+                markers=True,
+                height=390
             )
-            fig_week.update_traces(textposition='outside')
+            fig_week.update_traces(
+                line=dict(color=COLOR_TEAL, width=3),
+                marker=dict(color=COLOR_NAVY, size=9, line=dict(color=COLOR_CREAM, width=1.5)),
+                textposition='top center',
+                textfont=dict(size=10, color=COLOR_NAVY)
+            )
+            max_w_y = mingguan['Sqft'].max() * 1.18 if not mingguan.empty else 100
             fig_week.update_layout(
-                margin=dict(t=25, b=20, l=10, r=10),
+                margin=dict(t=30, b=20, l=10, r=10),
                 xaxis_title="Week",
-                yaxis_title="Total Sqft"
+                yaxis_title="Total Sqft",
+                yaxis_range=[0, max_w_y]
             )
             st.plotly_chart(fig_week, use_container_width=True)
         else:
@@ -808,7 +858,7 @@ elif menu_pilihan == "2. Hasil Produksi":
     with col_pie_area:
         with st.container(border=True):
             st.markdown(
-                "<div style='text-align: center; font-size: 16px; font-weight: 700; color: #4E8D9C; margin-bottom: 6px;'>"
+                f"<div style='text-align: center; font-size: 16px; font-weight: 700; color: {COLOR_NAVY}; margin-bottom: 6px;'>"
                 "Komposisi Sheep &amp; Goat per Tahun (2024 – 2026)</div>",
                 unsafe_allow_html=True
             )
@@ -830,23 +880,110 @@ elif menu_pilihan == "2. Hasil Produksi":
                             hole=0.38,
                             color='Jenis',
                             color_discrete_map={
-                                "Sheep": "#4E8D9C",
-                                "Goat": "#85C79A"
+                                "Sheep": COLOR_TEAL,
+                                "Goat": COLOR_MINT
                             },
                             title=f"Tahun {thn}",
-                            height=340
+                            height=345
                         )
                         fig_pie.update_traces(
                             textposition='inside',
                             textinfo='percent+label',
-                            insidetextorientation='radial'
+                            insidetextorientation='radial',
+                            marker=dict(line=dict(color=COLOR_NAVY, width=1.2))
                         )
                         fig_pie.update_layout(
                             margin=dict(t=40, b=10, l=5, r=5),
                             showlegend=False,
-                            title_x=0.5
+                            title_x=0.5,
+                            title_font=dict(color=COLOR_NAVY)
                         )
                         st.plotly_chart(fig_pie, use_container_width=True)
                     else:
-                        st.markdown(f"<div style='text-align:center; font-weight:600; margin-top:8px;'>Tahun {thn}</div>", unsafe_allow_html=True)
+                        st.markdown(f"<div style='text-align:center; font-weight:600; color:{COLOR_NAVY}; margin-top:8px;'>Tahun {thn}</div>", unsafe_allow_html=True)
                         st.info(f"Data {thn} kosong")
+
+    st.divider()
+
+    # --- 4. PERBANDINGAN PENGERJAAN PO VS PU VS TRIAL PRODUKSI (KOLOM AH) ---
+    st.subheader("⚖️ Perbandingan Pengerjaan: PO vs PU vs TRIAL PRODUKSI (Kolom AH)")
+
+    def map_kategori_ah(val):
+        s = str(val).strip().upper()
+        if 'TRIAL' in s:
+            return 'TRIAL PRODUKSI'
+        if s == 'PO':
+            return 'PO'
+        if s == 'PU':
+            return 'PU'
+        return None
+
+    df_ah_comp = df_h_all_filtered.copy()
+    df_ah_comp['Kategori_AH'] = df_ah_comp['Jenis_PO_AH'].apply(map_kategori_ah)
+    df_ah_comp = df_ah_comp[df_ah_comp['Kategori_AH'].notna()].copy()
+
+    kategori_urutan = ['PO', 'PU', 'TRIAL PRODUKSI']
+    summary_ah = (
+        df_ah_comp.groupby('Kategori_AH', as_index=False)
+        .agg(
+            Total_Lot=('Lot', 'count'),
+            Total_Sqft=('Sqft', 'sum')
+        )
+    )
+    # Pastikan ketiga kategori selalu muncul berurutan
+    template_ah = pd.DataFrame({'Kategori_AH': kategori_urutan})
+    summary_ah = template_ah.merge(summary_ah, on='Kategori_AH', how='left').fillna({'Total_Lot': 0, 'Total_Sqft': 0.0})
+    summary_ah['Total_Lot'] = summary_ah['Total_Lot'].astype(int)
+    summary_ah['Label_Lot'] = summary_ah['Total_Lot'].apply(lambda v: f"{v:,} Lot")
+    summary_ah['Label_Sqft'] = summary_ah['Total_Sqft'].apply(lambda v: f"{v:,.0f}")
+
+    ah_color_map = {
+        "PO": COLOR_NAVY,
+        "PU": COLOR_TEAL,
+        "TRIAL PRODUKSI": COLOR_MINT
+    }
+
+    col_ah1, col_ah2 = st.columns(2)
+    with col_ah1:
+        st.markdown("**Total Banyak Pengerjaan (Count Lot)**")
+        fig_ah_count = px.bar(
+            summary_ah,
+            x='Kategori_AH',
+            y='Total_Lot',
+            color='Kategori_AH',
+            text='Label_Lot',
+            color_discrete_map=ah_color_map,
+            height=360
+        )
+        fig_ah_count.update_traces(textposition='outside', marker_line_color=COLOR_NAVY, marker_line_width=1)
+        max_lot_ah = max(5, summary_ah['Total_Lot'].max() * 1.18)
+        fig_ah_count.update_layout(
+            margin=dict(t=25, b=15, l=10, r=10),
+            xaxis_title="",
+            yaxis_title="Jumlah Lot (Count)",
+            yaxis_range=[0, max_lot_ah],
+            showlegend=False
+        )
+        st.plotly_chart(fig_ah_count, use_container_width=True)
+
+    with col_ah2:
+        st.markdown("**Total Sqft Pengerjaan (Sum Sqft)**")
+        fig_ah_sqft = px.bar(
+            summary_ah,
+            x='Kategori_AH',
+            y='Total_Sqft',
+            color='Kategori_AH',
+            text='Label_Sqft',
+            color_discrete_map=ah_color_map,
+            height=360
+        )
+        fig_ah_sqft.update_traces(textposition='outside', marker_line_color=COLOR_NAVY, marker_line_width=1)
+        max_sqft_ah = max(100, summary_ah['Total_Sqft'].max() * 1.18)
+        fig_ah_sqft.update_layout(
+            margin=dict(t=25, b=15, l=10, r=10),
+            xaxis_title="",
+            yaxis_title="Total Sqft (Sum)",
+            yaxis_range=[0, max_sqft_ah],
+            showlegend=False
+        )
+        st.plotly_chart(fig_ah_sqft, use_container_width=True)
