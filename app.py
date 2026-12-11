@@ -133,6 +133,18 @@ PALETTE_PO = [
     ("#CDE9DF", "#123458")
 ]
 
+def urutan_tahap_wip(nama_wip):
+    s = str(nama_wip).strip().upper()
+    if "STOCK" in s:
+        return (1, s)
+    if "ON PROCESS" in s or "PROSES" in s:
+        return (2, s)
+    if "PILLING" in s or "PILING" in s:
+        return (3, s)
+    if "HANGING" in s:
+        return (5, s)
+    return (4, s)
+
 def format_tgl_indo(dt, multiline=False):
     hari = HARI_INDO[dt.weekday()]
     tgl = f"{dt.day} {BULAN_INDO[dt.month]} {dt.year}"
@@ -225,8 +237,8 @@ def render_kpi_card(label, value, border_hex, bg_rgba, accent_hex, subtext=None,
         f"<div style='font-size: 11px; color: {COLOR_NAVY}; opacity: 0.85; margin-top: 3px;'>{subtext}</div>"
         if subtext else ""
     )
-    pad = "12px 12px" if compact else "16px 18px"
-    val_size = "21px" if compact else "26px"
+    pad = "10px 12px" if compact else "16px 18px"
+    val_size = "20px" if compact else "26px"
     return f"""
     <div style="
         border: 2px solid {border_hex};
@@ -479,57 +491,82 @@ if menu_pilihan == "1. WIP Produksi":
 
     st.divider()
 
-    # --- 2. MONITORING STATUS PRODUKSI & WIP ---
-    st.subheader("🏭 Monitoring Status Produksi & WIP")
+    # --- 2. MONITORING STATUS PRODUKSI & WIP (TABEL PER TAHAPAN WIP DI POSISI RETANNING) ---
+    st.subheader("🏭 Monitoring Status Produksi & WIP (Posisi RETANNING)")
+    st.caption("Menampilkan rincian PO aktif per tahapan WIP pada posisi RETANNING (Stock hingga Hanging; tidak termasuk posisi Tanning dan status Selesai).")
+
     df_wip_retanning = df_filtered[
-        (df_filtered['Posisi'].fillna('').astype(str).str.upper() == 'RETANNING') &
-        (df_filtered['WIP'].fillna('').astype(str).str.upper() != 'SELESAI') &
+        (df_filtered['Posisi'].fillna('').astype(str).str.strip().str.upper() == 'RETANNING') &
+        (df_filtered['WIP'].fillna('').astype(str).str.strip().str.upper() != 'SELESAI') &
         (df_filtered['WIP'].notna())
     ].copy()
 
-    col_kiri, col_kanan = st.columns(2)
-    with col_kiri:
-        st.markdown("**Jumlah Lot / PO Aktif di Posisi RETANNING (Tanpa 'Selesai')**")
-        wip_summary = df_wip_retanning.groupby('WIP', as_index=False).agg(
-            Jumlah_PO=('PO', 'count'),
-            Total_Sqft=('Sqft', 'sum')
-        ).sort_values('Jumlah_PO', ascending=False)
+    if not df_wip_retanning.empty:
+        # Kelompokkan berdasarkan nama WIP (case-insensitive) sambil mempertahankan label aslinya
+        df_wip_retanning['_wip_key'] = df_wip_retanning['WIP'].astype(str).str.strip().str.upper()
+        wip_groups_map = {}
+        for _, row in df_wip_retanning.iterrows():
+            k = row['_wip_key']
+            if k not in wip_groups_map:
+                wip_groups_map[k] = str(row['WIP']).strip()
 
-        if not wip_summary.empty:
-            fig_wip = px.bar(
-                wip_summary,
-                x='WIP',
-                y='Jumlah_PO',
-                color='WIP',
-                text='Jumlah_PO',
-                color_discrete_sequence=[COLOR_NAVY, COLOR_TEAL, COLOR_MINT, COLOR_CREAM],
-                height=420
-            )
-            fig_wip.update_traces(textposition='outside')
-            fig_wip.update_layout(margin=dict(t=20, b=20, l=10, r=10), showlegend=False)
-            st.plotly_chart(fig_wip, use_container_width=True)
-        else:
-            st.info("Tidak ada lot aktif di posisi RETANNING pada filter yang dipilih.")
+        sorted_wip_keys = sorted(wip_groups_map.keys(), key=urutan_tahap_wip)
+        kolom_tampil = ['PO', 'Warna', 'Article', 'Grade', 'Lembar', 'Sqft']
+        kolom_ada = [c for c in kolom_tampil if c in df_wip_retanning.columns]
 
-    with col_kanan:
-        st.markdown(f"**Daftar Lot Produksi Aktif ({len(df_wip_retanning):,} Lot)**")
-        if not df_wip_retanning.empty:
-            kolom_tampil = ['PO', 'WIP', 'Article', 'Warna', 'Grade', 'Lembar', 'Sqft', 'LD Stock']
-            kolom_ada = [c for c in kolom_tampil if c in df_wip_retanning.columns]
-            df_tabel_aktif = df_wip_retanning[kolom_ada].sort_values(['WIP', 'PO'])
-            st.dataframe(
-                df_tabel_aktif,
-                use_container_width=True,
-                height=420,
-                hide_index=True,
-                column_config={
-                    "Lembar": st.column_config.NumberColumn("Lembar", format="%,.0f"),
-                    "Sqft": st.column_config.NumberColumn("Sqft", format="%,.2f"),
-                    "LD Stock": st.column_config.NumberColumn("LD Stock (Hari)", format="%.0f"),
-                }
-            )
-        else:
-            st.info("Tidak ada daftar lot aktif pada filter yang dipilih.")
+        # Tampilkan 2 tabel per baris agar rapi dan mudah dibandingkan
+        for i in range(0, len(sorted_wip_keys), 2):
+            grid_cols = st.columns(2)
+            for j in range(2):
+                if i + j < len(sorted_wip_keys):
+                    w_key = sorted_wip_keys[i + j]
+                    w_label = wip_groups_map[w_key]
+                    df_stage = df_wip_retanning[df_wip_retanning['_wip_key'] == w_key][kolom_ada].sort_values('PO')
+
+                    with grid_cols[j]:
+                        with st.container(border=True):
+                            st.markdown(
+                                f"<div style='font-size: 16px; font-weight: 700; color: {COLOR_NAVY}; margin-bottom: 6px;'>"
+                                f"📌 WIP: {html.escape(w_label)}</div>",
+                                unsafe_allow_html=True
+                            )
+                            st.dataframe(
+                                df_stage,
+                                use_container_width=True,
+                                height=280,
+                                hide_index=True,
+                                column_config={
+                                    "Lembar": st.column_config.NumberColumn("Lembar", format="%,.0f"),
+                                    "Sqft": st.column_config.NumberColumn("Sqft", format="%,.2f"),
+                                }
+                            )
+                            sc_po, sc_sqft = st.columns(2)
+                            with sc_po:
+                                st.markdown(
+                                    render_kpi_card(
+                                        "Jumlah PO",
+                                        f"{len(df_stage):,}",
+                                        COLOR_NAVY,
+                                        "rgba(18, 52, 88, 0.08)",
+                                        COLOR_NAVY,
+                                        compact=True
+                                    ),
+                                    unsafe_allow_html=True
+                                )
+                            with sc_sqft:
+                                st.markdown(
+                                    render_kpi_card(
+                                        "Total Sqft",
+                                        f"{df_stage['Sqft'].sum():,.2f}",
+                                        COLOR_TEAL,
+                                        "rgba(78, 141, 156, 0.14)",
+                                        COLOR_NAVY,
+                                        compact=True
+                                    ),
+                                    unsafe_allow_html=True
+                                )
+    else:
+        st.info("Tidak ada lot aktif di posisi RETANNING pada filter yang dipilih.")
 
     st.divider()
 
@@ -1140,7 +1177,6 @@ elif menu_pilihan == "2. Hasil Produksi":
                 unsafe_allow_html=True
             )
 
-            # Hitung jumlah periode (Tahun - Bulan) unik yang aktif pada data terfilter
             if not df_loc_src.empty:
                 periode_unik = df_loc_src[['Tahun', 'Bulan_AF']].dropna().drop_duplicates()
                 jumlah_bulan_aktif = max(1, len(periode_unik))
