@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 import base64
+import datetime
 import html
 import os
 import re
@@ -63,6 +64,7 @@ SHEET_ID_HASIL = "12GAm9i3e0cKmBkQAWo4BtFIdQMbCFrftQNU-nllRMec"
 GID_HASIL = "0"  # Tab 'Retanning'
 url_hasil = f"https://docs.google.com/spreadsheets/d/{SHEET_ID_HASIL}/export?format=csv&gid={GID_HASIL}"
 
+TARGET_MINGGUAN_SQFT = 404_000
 TARGET_BULANAN_SQFT = 1_320_000
 TARGET_LOKASI_BULANAN = {
     "Gedung A": 660_000,
@@ -144,6 +146,59 @@ def urutan_tahap_wip(nama_wip):
     if "HANGING" in s:
         return (5, s)
     return (4, s)
+
+def get_rolling_4_weeks(df_hasil_src):
+    now_wib = pd.Timestamp.now(tz="Asia/Jakarta").date()
+    cal_iso = now_wib.isocalendar()
+    anchor_yw = (int(cal_iso.year), int(cal_iso.week))
+
+    sqft_by_yw = {}
+    if df_hasil_src is not None and not df_hasil_src.empty:
+        df_valid = df_hasil_src[
+            (~df_hasil_src['Jenis_PO_AH'].str.contains('TRIAL', na=False)) &
+            (df_hasil_src['Week'].notna())
+        ].copy()
+
+        def to_int_safe(v):
+            if pd.isna(v):
+                return None
+            s = re.sub(r'[^\d]', '', str(v))
+            return int(s) if s else None
+
+        df_valid['w_num'] = df_valid['Week'].apply(to_int_safe)
+        df_valid['y_num'] = df_valid['Tahun'].apply(to_int_safe) if 'Tahun' in df_valid.columns else None
+        df_valid['y_num'] = df_valid['y_num'].fillna(anchor_yw[0]).astype(int)
+        df_valid = df_valid[df_valid['w_num'].notna() & (df_valid['w_num'] >= 1) & (df_valid['w_num'] <= 53)].copy()
+        df_valid['w_num'] = df_valid['w_num'].astype(int)
+
+        if not df_valid.empty:
+            grouped = df_valid.groupby(['y_num', 'w_num'])['Sqft'].sum()
+            sqft_by_yw = grouped.to_dict()
+            max_data_yw = max(sqft_by_yw.keys())
+            if max_data_yw > anchor_yw:
+                anchor_yw = max_data_yw
+
+    # Hitung 4 minggu mundur secara akurat (aman saat lintas tahun Week 1 -> Week 52/53)
+    y_anc, w_anc = anchor_yw
+    try:
+        anchor_monday = datetime.date.fromisocalendar(y_anc, w_anc, 1)
+    except ValueError:
+        anchor_monday = datetime.date.fromisocalendar(y_anc, 52, 1) + datetime.timedelta(days=7)
+
+    hasil_4_week = []
+    for offset in range(4):
+        dt_w = anchor_monday - datetime.timedelta(weeks=offset)
+        iso_w = dt_w.isocalendar()
+        yw_key = (int(iso_w.year), int(iso_w.week))
+        sqft_val = float(sqft_by_yw.get(yw_key, 0.0))
+        pct_val = (sqft_val / TARGET_MINGGUAN_SQFT) * 100 if TARGET_MINGGUAN_SQFT > 0 else 0.0
+        hasil_4_week.append({
+            "tahun": yw_key[0],
+            "week": yw_key[1],
+            "sqft": sqft_val,
+            "persen": pct_val
+        })
+    return hasil_4_week
 
 def format_tgl_indo(dt, multiline=False):
     hari = HARI_INDO[dt.weekday()]
@@ -493,8 +548,46 @@ if menu_pilihan == "1. WIP Produksi":
 
     st.divider()
 
-    # --- 2. MONITORING STATUS PRODUKSI & WIP (1 BARIS RAPAT PER TAHAPAN WIP DI POSISI RETANNING) ---
+    # --- 2. MONITORING STATUS PRODUKSI & WIP (SCORECARD 4 WEEK + TABEL 1 BARIS RAPAT) ---
     st.subheader("🏭 Monitoring Status Produksi & WIP (Posisi RETANNING)")
+
+    # A. Scorecard Persentase Pencapaian Target Mingguan (4 Week Terbaru Otomatis, Target: 404.000 Sqft / Week)
+    st.markdown(
+        f"<div style='font-size: 13.5px; font-weight: 700; color: {COLOR_NAVY}; margin-bottom: 4px;'>"
+        f"📈 Persentase Pencapaian Target / Week — 4 Week Terakhir (Target: {TARGET_MINGGUAN_SQFT:,.0f} Sqft / Week)</div>",
+        unsafe_allow_html=True
+    )
+    try:
+        df_hasil_week_src = load_data_hasil()
+    except Exception:
+        df_hasil_week_src = None
+
+    rolling_weeks = get_rolling_4_weeks(df_hasil_week_src)
+    wk_cols = st.columns(4, gap="small")
+    wk_styles = [
+        (COLOR_NAVY, "rgba(18, 52, 88, 0.08)"),
+        (COLOR_TEAL, "rgba(78, 141, 156, 0.14)"),
+        (COLOR_MINT, "rgba(133, 199, 154, 0.22)"),
+        (COLOR_TEAL, "rgba(237, 247, 189, 0.50)"),
+    ]
+    for idx_w, w_info in enumerate(rolling_weeks):
+        b_hex, bg_rgba = wk_styles[idx_w % len(wk_styles)]
+        status_tag = " • Berjalan" if idx_w == 0 else ""
+        with wk_cols[idx_w]:
+            st.markdown(
+                render_kpi_card(
+                    label=f"Week {w_info['week']} ({w_info['tahun']}{status_tag})",
+                    value=f"{w_info['persen']:.1f}%",
+                    border_hex=b_hex,
+                    bg_rgba=bg_rgba,
+                    accent_hex=COLOR_NAVY,
+                    subtext=f"{w_info['sqft']:,.0f} / {TARGET_MINGGUAN_SQFT:,.0f} Sqft",
+                    compact=False
+                ),
+                unsafe_allow_html=True
+            )
+
+    st.write("")
     st.caption("Rincian PO aktif per tahapan WIP pada posisi RETANNING (Stock hingga Hanging; tidak termasuk posisi Tanning dan status Selesai).")
 
     df_wip_retanning = df_filtered[
