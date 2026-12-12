@@ -17,8 +17,8 @@ COLOR_MINT = "#85C79A"
 COLOR_CREAM = "#EDF7BD"
 
 # --- STATE NAVIGASI SIDEBAR ---
-if "menu_pilihan" not in st.session_state:
-    st.session_state.menu_pilihan = "1. WIP Produksi"
+if "menu_pilihan" not in st.session_state or st.session_state.menu_pilihan not in ["WIP Produksi", "Hasil Produksi"]:
+    st.session_state.menu_pilihan = "WIP Produksi"
 
 # --- CSS GLOBAL (KONTEN UTAMA + SIDEBAR GAYA DARK ADMIN COMPACT) ---
 st.markdown(
@@ -46,7 +46,7 @@ st.markdown(
     }}
 
     /* =========================================================================
-       SIDEBAR GAYA DARK PANEL RAPAT (SEPERTI REFERENSI)
+       SIDEBAR GAYA DARK PANEL RAPAT
        ========================================================================= */
     section[data-testid="stSidebar"] {{
         background-color: #1d2327 !important;
@@ -68,36 +68,36 @@ st.markdown(
         margin: 0 !important;
         padding: 0 !important;
     }}
-    /* Header gelap bagian paling atas sidebar */
+    /* Header gelap bagian paling atas sidebar: besar, center, jarak lebar ke menu */
     .wp-sidebar-header {{
         background-color: #101517;
         color: #f0f0f1;
-        padding: 13px 16px;
-        font-size: 13px;
-        font-weight: 700;
-        letter-spacing: 0.5px;
+        padding: 20px 14px;
+        font-size: 16.5px;
+        font-weight: 800;
+        letter-spacing: 0.9px;
         border-bottom: 1px solid #2c3338;
-        display: flex;
-        align-items: center;
-        gap: 8px;
+        text-align: center;
+        margin-bottom: 26px;
     }}
     /* Tombol menu sidebar (Non-aktif = Secondary, Aktif = Primary) */
     section[data-testid="stSidebar"] div.stButton > button {{
         width: 100% !important;
         border-radius: 0px !important;
         border: none !important;
+        border-top: 1px solid #262c30 !important;
         border-bottom: 1px solid #262c30 !important;
-        padding: 11px 16px !important;
+        padding: 11px 18px !important;
         margin: 0 !important;
         text-align: left !important;
         justify-content: flex-start !important;
-        font-size: 13.5px !important;
+        font-size: 14px !important;
         line-height: 1.3 !important;
         box-shadow: none !important;
         transition: background-color 0.15s ease, color 0.15s ease !important;
     }}
     section[data-testid="stSidebar"] div.stButton > button p {{
-        font-size: 13.5px !important;
+        font-size: 14px !important;
         margin: 0 !important;
         text-align: left !important;
     }}
@@ -113,7 +113,7 @@ st.markdown(
         color: #72aee6 !important;
         border-left: 4px solid #72aee6 !important;
     }}
-    /* Menu aktif (biru terang penuh seperti Dasbor pada gambar) */
+    /* Menu aktif */
     section[data-testid="stSidebar"] div.stButton > button[kind="primary"] {{
         background-color: #2271b1 !important;
         color: #ffffff !important;
@@ -126,11 +126,10 @@ st.markdown(
     }}
     /* Footer kecil di bawah menu sidebar */
     .wp-sidebar-footer {{
-        padding: 14px 16px;
+        padding: 14px 18px;
         font-size: 11px;
         color: #9ca3af;
-        border-top: 1px solid #2c3338;
-        margin-top: 8px;
+        margin-top: 10px;
         line-height: 1.45;
     }}
     </style>
@@ -138,22 +137,19 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-# --- RENDER SIDEBAR MENU NAVIGASI (2 POIN UTAMA) ---
+# --- RENDER SIDEBAR MENU NAVIGASI (HANYA TULISAN) ---
 with st.sidebar:
     st.markdown(
-        "<div class='wp-sidebar-header'>🏭 <span>RETANNING CONTROL</span></div>",
+        "<div class='wp-sidebar-header'>RETANNING CONTROL</div>",
         unsafe_allow_html=True
     )
 
-    daftar_menu = [
-        ("1. WIP Produksi", "📦  1. WIP Produksi"),
-        ("2. Hasil Produksi", "📊  2. Hasil Produksi"),
-    ]
+    daftar_menu = ["WIP Produksi", "Hasil Produksi"]
 
-    for nama_menu, label_tampil in daftar_menu:
+    for nama_menu in daftar_menu:
         is_active = (st.session_state.menu_pilihan == nama_menu)
         if st.button(
-            label_tampil,
+            nama_menu,
             key=f"nav_{nama_menu}",
             type="primary" if is_active else "secondary",
             use_container_width=True
@@ -578,7 +574,7 @@ def load_data_hasil():
 # ==============================================================================
 # HALAMAN 1: WIP PRODUKSI
 # ==============================================================================
-if menu_pilihan == "1. WIP Produksi":
+if menu_pilihan == "WIP Produksi":
     render_header("DASHBOARD WIP RETANNING")
 
     try:
@@ -958,7 +954,7 @@ if menu_pilihan == "1. WIP Produksi":
 # ==============================================================================
 # HALAMAN 2: HASIL PRODUKSI (SHEET 'Retanning')
 # ==============================================================================
-elif menu_pilihan == "2. Hasil Produksi":
+elif menu_pilihan == "Hasil Produksi":
     render_header("DASHBOARD HASIL PRODUKSI RETANNING")
 
     try:
@@ -1125,11 +1121,11 @@ elif menu_pilihan == "2. Hasil Produksi":
 
     st.divider()
 
-    # --- 3. GRAFIK LINE PENGERJAAN PER WEEK & 3 PIE CHART SHEEP VS GOAT (2024 - 2026) ---
+    # --- 3. GRAFIK LINE PENGERJAAN PER WEEK (%) & 3 PIE CHART SHEEP VS GOAT (2024 - 2026) ---
     col_week, col_pie_area = st.columns([1.1, 1.4])
 
     with col_week:
-        st.markdown("**Pengerjaan per Week (Total Sqft)**")
+        st.markdown(f"**Pengerjaan per Week (% Target: {TARGET_MINGGUAN_SQFT:,.0f} Sqft)**")
         if not df_h_filtered.empty and df_h_filtered['Week'].notna().any():
             mingguan = df_h_filtered[df_h_filtered['Week'].notna()].groupby('Week', as_index=False)['Sqft'].sum()
             mingguan['week_num'] = mingguan['Week'].apply(
@@ -1137,13 +1133,14 @@ elif menu_pilihan == "2. Hasil Produksi":
             )
             mingguan = mingguan.sort_values(['week_num', 'Week'])
             mingguan['Week_Label'] = mingguan['Week'].apply(lambda w: f"W{w}")
-            mingguan['Label_Sqft'] = mingguan['Sqft'].apply(lambda v: f"{v:,.0f}")
+            mingguan['Persen'] = (mingguan['Sqft'] / TARGET_MINGGUAN_SQFT) * 100
+            mingguan['Label_Persen'] = mingguan['Persen'].apply(lambda p: f"{p:.1f}%")
 
             fig_week = px.line(
                 mingguan,
                 x='Week_Label',
-                y='Sqft',
-                text='Label_Sqft',
+                y='Persen',
+                text='Label_Persen',
                 markers=True,
                 height=390
             )
@@ -1151,13 +1148,15 @@ elif menu_pilihan == "2. Hasil Produksi":
                 line=dict(color=COLOR_TEAL, width=3),
                 marker=dict(color=COLOR_NAVY, size=9, line=dict(color=COLOR_CREAM, width=1.5)),
                 textposition='top center',
-                textfont=dict(size=10, color=COLOR_NAVY)
+                textfont=dict(size=10, color=COLOR_NAVY),
+                hovertemplate="<b>%{x}</b><br>Pencapaian: %{y:.1f}%<extra></extra>"
             )
-            max_w_y = mingguan['Sqft'].max() * 1.18 if not mingguan.empty else 100
+            max_w_y = max(115.0, mingguan['Persen'].max() * 1.18) if not mingguan.empty else 100.0
             fig_week.update_layout(
                 margin=dict(t=30, b=20, l=10, r=10),
                 xaxis_title="Week",
-                yaxis_title="Total Sqft",
+                yaxis_title="Persentase Pencapaian (%)",
+                yaxis_ticksuffix="%",
                 yaxis_range=[0, max_w_y]
             )
             st.plotly_chart(fig_week, use_container_width=True)
