@@ -8,7 +8,7 @@ import os
 import re
 
 # --- KONFIGURASI HALAMAN ---
-st.set_page_config(page_title="DASHBOARD RETANNING", layout="wide")
+st.set_page_config(page_title="DASHBOARD RETANNING", layout="wide", initial_sidebar_state="expanded")
 
 # --- PALET WARNA UTAMA ---
 COLOR_NAVY = "#123458"
@@ -16,7 +16,11 @@ COLOR_TEAL = "#4E8D9C"
 COLOR_MINT = "#85C79A"
 COLOR_CREAM = "#EDF7BD"
 
-# --- CSS GLOBAL UNTUK PALET #123458, #4E8D9C, #85C79A, #EDF7BD ---
+# --- STATE NAVIGASI SIDEBAR ---
+if "menu_pilihan" not in st.session_state:
+    st.session_state.menu_pilihan = "1. WIP Produksi"
+
+# --- CSS GLOBAL (KONTEN UTAMA + SIDEBAR GAYA DARK ADMIN COMPACT) ---
 st.markdown(
     f"""
     <style>
@@ -40,20 +44,129 @@ st.markdown(
         font-weight: 600 !important;
         color: {COLOR_NAVY} !important;
     }}
+
+    /* =========================================================================
+       SIDEBAR GAYA DARK PANEL RAPAT (SEPERTI REFERENSI)
+       ========================================================================= */
+    section[data-testid="stSidebar"] {{
+        background-color: #1d2327 !important;
+        min-width: 225px !important;
+        max-width: 245px !important;
+        border-right: 1px solid #101517 !important;
+    }}
+    section[data-testid="stSidebar"] > div:first-child {{
+        padding: 0 !important;
+        background-color: #1d2327 !important;
+    }}
+    section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{
+        padding: 0 !important;
+    }}
+    section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {{
+        gap: 0rem !important;
+    }}
+    section[data-testid="stSidebar"] .element-container {{
+        margin: 0 !important;
+        padding: 0 !important;
+    }}
+    /* Header gelap bagian paling atas sidebar */
+    .wp-sidebar-header {{
+        background-color: #101517;
+        color: #f0f0f1;
+        padding: 13px 16px;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        border-bottom: 1px solid #2c3338;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }}
+    /* Tombol menu sidebar (Non-aktif = Secondary, Aktif = Primary) */
+    section[data-testid="stSidebar"] div.stButton > button {{
+        width: 100% !important;
+        border-radius: 0px !important;
+        border: none !important;
+        border-bottom: 1px solid #262c30 !important;
+        padding: 11px 16px !important;
+        margin: 0 !important;
+        text-align: left !important;
+        justify-content: flex-start !important;
+        font-size: 13.5px !important;
+        line-height: 1.3 !important;
+        box-shadow: none !important;
+        transition: background-color 0.15s ease, color 0.15s ease !important;
+    }}
+    section[data-testid="stSidebar"] div.stButton > button p {{
+        font-size: 13.5px !important;
+        margin: 0 !important;
+        text-align: left !important;
+    }}
+    /* Menu tidak aktif */
+    section[data-testid="stSidebar"] div.stButton > button[kind="secondary"] {{
+        background-color: #1d2327 !important;
+        color: #f0f0f1 !important;
+        font-weight: 500 !important;
+        border-left: 4px solid transparent !important;
+    }}
+    section[data-testid="stSidebar"] div.stButton > button[kind="secondary"]:hover {{
+        background-color: #101517 !important;
+        color: #72aee6 !important;
+        border-left: 4px solid #72aee6 !important;
+    }}
+    /* Menu aktif (biru terang penuh seperti Dasbor pada gambar) */
+    section[data-testid="stSidebar"] div.stButton > button[kind="primary"] {{
+        background-color: #2271b1 !important;
+        color: #ffffff !important;
+        font-weight: 700 !important;
+        border-left: 4px solid #72aee6 !important;
+    }}
+    section[data-testid="stSidebar"] div.stButton > button[kind="primary"]:hover {{
+        background-color: #135e96 !important;
+        color: #ffffff !important;
+    }}
+    /* Footer kecil di bawah menu sidebar */
+    .wp-sidebar-footer {{
+        padding: 14px 16px;
+        font-size: 11px;
+        color: #9ca3af;
+        border-top: 1px solid #2c3338;
+        margin-top: 8px;
+        line-height: 1.45;
+    }}
     </style>
     """,
     unsafe_allow_html=True
 )
 
-# --- SIDEBAR MENU NAVIGASI ---
-st.sidebar.markdown(f"<h2 style='color:{COLOR_NAVY}; margin-bottom:4px;'>📂 Menu Dashboard</h2>", unsafe_allow_html=True)
-menu_pilihan = st.sidebar.radio(
-    "Pilih Halaman:",
-    options=["1. WIP Produksi", "2. Hasil Produksi"],
-    index=0
-)
-st.sidebar.divider()
-st.sidebar.caption("Divisi Tannery • Monitoring Produksi Retanning")
+# --- RENDER SIDEBAR MENU NAVIGASI (2 POIN UTAMA) ---
+with st.sidebar:
+    st.markdown(
+        "<div class='wp-sidebar-header'>🏭 <span>RETANNING CONTROL</span></div>",
+        unsafe_allow_html=True
+    )
+
+    daftar_menu = [
+        ("1. WIP Produksi", "📦  1. WIP Produksi"),
+        ("2. Hasil Produksi", "📊  2. Hasil Produksi"),
+    ]
+
+    for nama_menu, label_tampil in daftar_menu:
+        is_active = (st.session_state.menu_pilihan == nama_menu)
+        if st.button(
+            label_tampil,
+            key=f"nav_{nama_menu}",
+            type="primary" if is_active else "secondary",
+            use_container_width=True
+        ):
+            st.session_state.menu_pilihan = nama_menu
+            st.rerun()
+
+    st.markdown(
+        "<div class='wp-sidebar-footer'>Divisi Tannery<br>Monitoring Produksi Retanning</div>",
+        unsafe_allow_html=True
+    )
+
+menu_pilihan = st.session_state.menu_pilihan
 
 # --- KONSTANTA SUMBER DATA GOOGLE SHEETS ---
 SHEET_ID_WIP = "1vdi-eF27WHpqUUTIJOvShgQAEPssuAG87pCaOnnQ31Y"
@@ -178,7 +291,6 @@ def get_rolling_4_weeks(df_hasil_src):
             if max_data_yw > anchor_yw:
                 anchor_yw = max_data_yw
 
-    # Hitung 4 minggu mundur secara akurat (aman saat lintas tahun Week 1 -> Week 52/53)
     y_anc, w_anc = anchor_yw
     try:
         anchor_monday = datetime.date.fromisocalendar(y_anc, w_anc, 1)
@@ -623,7 +735,6 @@ if menu_pilihan == "1. WIP Produksi":
         kolom_tampil = ['PO', 'Warna', 'Article', 'Grade', 'Lembar', 'Sqft']
         kolom_ada = [c for c in kolom_tampil if c in df_wip_mon_tbl.columns]
 
-        # Tampilkan seluruh tabel tahapan WIP dalam 1 baris sejajar agar lebih rapat
         grid_cols = st.columns(len(sorted_wip_keys), gap="small")
         for idx_col, w_key in enumerate(sorted_wip_keys):
             w_label = wip_groups_map[w_key]
