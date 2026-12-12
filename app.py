@@ -57,28 +57,46 @@ st.markdown(
     section[data-testid="stSidebar"] > div:first-child {{
         padding: 0 !important;
         background-color: #1d2327 !important;
+        height: 100vh !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }}
+    section[data-testid="stSidebar"] [data-testid="stSidebarHeader"] {{
+        padding: 10px 12px 0px 12px !important;
+        min-height: 28px !important;
     }}
     section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {{
         padding: 0 !important;
+        flex: 1 1 auto !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }}
+    section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] > div:first-child {{
+        flex: 1 1 auto !important;
+        display: flex !important;
+        flex-direction: column !important;
     }}
     section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] {{
         gap: 0rem !important;
+        flex: 1 1 auto !important;
+        display: flex !important;
+        flex-direction: column !important;
     }}
     section[data-testid="stSidebar"] .element-container {{
         margin: 0 !important;
         padding: 0 !important;
     }}
-    /* Header gelap bagian paling atas sidebar: besar, center, jarak lebar ke menu */
+    /* Header RETANNING CONTROL: tanpa background hitam, naik ke atas, rata tengah, garis putih di bawah */
     .wp-sidebar-header {{
-        background-color: #101517;
-        color: #f0f0f1;
-        padding: 20px 14px;
+        background-color: transparent !important;
+        color: #ffffff;
+        padding: 4px 14px 16px 14px;
+        margin: 0 14px 24px 14px;
         font-size: 16.5px;
         font-weight: 800;
         letter-spacing: 0.9px;
-        border-bottom: 1px solid #2c3338;
+        border-bottom: 1.5px solid #ffffff;
         text-align: center;
-        margin-bottom: 26px;
     }}
     /* Tombol menu sidebar (Non-aktif = Secondary, Aktif = Primary) */
     section[data-testid="stSidebar"] div.stButton > button {{
@@ -124,12 +142,15 @@ st.markdown(
         background-color: #135e96 !important;
         color: #ffffff !important;
     }}
-    /* Footer kecil di bawah menu sidebar */
+    /* Dorong elemen terakhir (footer) ke paling bawah sidebar */
+    section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] > div:last-child {{
+        margin-top: auto !important;
+    }}
     .wp-sidebar-footer {{
-        padding: 14px 18px;
+        padding: 14px 18px 18px 18px;
         font-size: 11px;
         color: #9ca3af;
-        margin-top: 10px;
+        border-top: 1px solid #2c3338;
         line-height: 1.45;
     }}
     </style>
