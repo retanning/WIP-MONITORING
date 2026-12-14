@@ -625,7 +625,6 @@ def load_data_finish():
     df_raw = None
     last_err = None
 
-    # 1. Coba baca langsung berdasarkan nama sheet 'MASTER DATA' (menghindari HTTP 400 akibat gid)
     for csv_url in [url_finish_gviz, url_finish_csv]:
         try:
             temp_df = pd.read_csv(csv_url, dtype=str)
@@ -635,7 +634,6 @@ def load_data_finish():
         except Exception as e:
             last_err = e
 
-    # 2. Fallback ke format Excel (.xlsx) jika endpoint CSV gagal
     if df_raw is None:
         try:
             df_raw = pd.read_excel(url_finish_xlsx, sheet_name="MASTER DATA", dtype=str)
@@ -650,7 +648,6 @@ def load_data_finish():
     df_raw.columns = df_raw.columns.astype(str).str.strip()
     header_lookup = {col.strip().upper(): col for col in df_raw.columns}
 
-    # Pemetaan: nama_bersih -> (daftar_kemungkinan_header, fallback_index)
     col_specs = {
         "Partai": (["PARTAI"], 0),
         "Artikel": (["ARTIKEL"], 1),
@@ -704,7 +701,6 @@ def load_data_finish():
         df[col] = df[col].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
         df.loc[df[col].isin(["nan", "None", "<NA>", "", "-"]), col] = pd.NA
 
-    # Filter baris valid (memiliki Nomor Partai & bukan baris header/total)
     df = df[df["Partai"].notna()].copy()
     df = df[~df["Partai"].str.upper().isin(["PARTAI", "TOTAL", "GRAND TOTAL", "RATA-RATA", "AVERAGE"])].copy()
 
@@ -1696,34 +1692,34 @@ elif menu_pilihan == "Analisa Hasil Finish":
 
         with col_chart:
             if not long_df.empty:
-                n_partai = len(partai_order)
-                chart_height = max(420, min(1400, n_partai * 22))
-                max_x = max(10.0, float(long_df["Persen"].max()) * 1.12)
+                max_y = max(10.0, float(long_df["Persen"].max()) * 1.15)
 
                 fig = px.line(
                     long_df,
-                    x="Persen",
-                    y="Partai",
+                    x="Partai",
+                    y="Persen",
                     color="Kategori",
                     markers=True,
                     color_discrete_map=color_map,
                     category_orders={"Partai": partai_order, "Kategori": metrik_cols},
-                    height=chart_height
+                    height=430
                 )
                 fig.update_traces(
+                    mode="lines+markers",
                     line=dict(width=2.5),
                     marker=dict(size=7),
-                    hovertemplate="<b>Partai: %{y}</b><br>%{fullData.name}: %{x:.2f}%<extra></extra>"
+                    connectgaps=True,
+                    hovertemplate="<b>Partai: %{x}</b><br>%{fullData.name}: %{y:.2f}%<extra></extra>"
                 )
                 fig.update_layout(
-                    margin=dict(t=25, b=25, l=10, r=15),
-                    xaxis_title="Persentase (%)",
-                    xaxis_ticksuffix="%",
-                    xaxis_range=[0, max_x],
-                    yaxis_title="Nomor Partai",
-                    yaxis=dict(type="category", autorange="reversed"),
+                    margin=dict(t=35, b=45, l=15, r=15),
+                    xaxis_title="Nomor Partai (Lot)",
+                    xaxis=dict(type="category", tickangle=-45),
+                    yaxis_title="Persentase (%)",
+                    yaxis_ticksuffix="%",
+                    yaxis_range=[0, max_y],
                     legend_title="",
-                    legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0)
+                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0)
                 )
                 st.plotly_chart(fig, use_container_width=True)
             else:
