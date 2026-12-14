@@ -15,9 +15,12 @@ COLOR_NAVY = "#123458"
 COLOR_TEAL = "#4E8D9C"
 COLOR_MINT = "#85C79A"
 COLOR_CREAM = "#EDF7BD"
+COLOR_AMBER = "#D97706"
+COLOR_CORAL = "#C0392B"
 
 # --- STATE NAVIGASI SIDEBAR ---
-if "menu_pilihan" not in st.session_state or st.session_state.menu_pilihan not in ["WIP Produksi", "Hasil Produksi"]:
+MENU_OPTIONS = ["WIP Produksi", "Hasil Produksi", "Analisa Hasil Finish"]
+if "menu_pilihan" not in st.session_state or st.session_state.menu_pilihan not in MENU_OPTIONS:
     st.session_state.menu_pilihan = "WIP Produksi"
 
 # --- CSS GLOBAL (KONTEN UTAMA + SIDEBAR GAYA DARK ADMIN COMPACT) ---
@@ -165,9 +168,7 @@ with st.sidebar:
         unsafe_allow_html=True
     )
 
-    daftar_menu = ["WIP Produksi", "Hasil Produksi"]
-
-    for nama_menu in daftar_menu:
+    for nama_menu in MENU_OPTIONS:
         is_active = (st.session_state.menu_pilihan == nama_menu)
         if st.button(
             nama_menu,
@@ -193,6 +194,10 @@ url_wip = f"https://docs.google.com/spreadsheets/d/{SHEET_ID_WIP}/export?format=
 SHEET_ID_HASIL = "12GAm9i3e0cKmBkQAWo4BtFIdQMbCFrftQNU-nllRMec"
 GID_HASIL = "0"  # Tab 'Retanning'
 url_hasil = f"https://docs.google.com/spreadsheets/d/{SHEET_ID_HASIL}/export?format=csv&gid={GID_HASIL}"
+
+SHEET_ID_FINISH = "1hdlzpoYx6CAnTRKrKFyWw9wcKyoyShXoyhbrUU8KPAI"
+GID_FINISH = "0"  # Tab 'MASTER DATA'
+url_finish = f"https://docs.google.com/spreadsheets/d/{SHEET_ID_FINISH}/export?format=csv&gid={GID_FINISH}"
 
 TARGET_MINGGUAN_SQFT = 404_000
 TARGET_BULANAN_SQFT = 1_320_000
@@ -361,6 +366,36 @@ def parse_indo_number(val):
     except ValueError:
         return 0.0
 
+def parse_percent_value(val):
+    """Parsing kolom persentase baik yang berakhiran '%' maupun desimal murni (0.15 -> 15.0%)."""
+    if pd.isna(val):
+        return float('nan')
+    if isinstance(val, (int, float)):
+        v = float(val)
+        return v * 100.0 if abs(v) <= 1.0 else v
+    s = str(val).strip()
+    if not s or s.lower() in ['nan', 'none', '-', '#value!', '#div/0!', '#n/a', '#ref!']:
+        return float('nan')
+    has_pct = '%' in s
+    s_clean = s.replace('%', '').strip()
+    if ',' in s_clean and '.' in s_clean:
+        if s_clean.rfind(',') > s_clean.rfind('.'):
+            s_clean = s_clean.replace('.', '').replace(',', '.')
+        else:
+            s_clean = s_clean.replace(',', '')
+    elif ',' in s_clean:
+        s_clean = s_clean.replace(',', '.')
+    s_clean = re.sub(r'[^\d.-]', '', s_clean)
+    if not s_clean:
+        return float('nan')
+    try:
+        num = float(s_clean)
+        if not has_pct and abs(num) <= 1.0:
+            num = num * 100.0
+        return num
+    except ValueError:
+        return float('nan')
+
 def parse_indo_date(series, default_year=2026):
     bulan_map = {
         r'\bJanuari\b': 'Jan', r'\bFebruari\b': 'Feb', r'\bMaret\b': 'Mar',
@@ -525,7 +560,6 @@ def load_data_hasil():
         return None
     df.columns = df.columns.str.strip()
 
-    # Ambil Kolom AF (index ke-31, header 'Month') sebagai acuan Bulan utama
     if df.shape[1] > 31:
         bulan_af = df.iloc[:, 31].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
         bulan_af[bulan_af.isin(['nan', 'None', '<NA>', ''])] = pd.NA
@@ -534,7 +568,6 @@ def load_data_hasil():
     else:
         df['Bulan_AF'] = df['Bulan'] if 'Bulan' in df.columns else pd.NA
 
-    # Ambil Kolom AH (index ke-33, 'Jenis PO') & singkirkan '#VALUE!'
     if df.shape[1] > 33:
         kolom_ah = df.iloc[:, 33].fillna('').astype(str).str.strip().str.upper()
     elif 'Jenis PO' in df.columns:
@@ -543,7 +576,6 @@ def load_data_hasil():
         kolom_ah = pd.Series([''] * len(df), index=df.index)
     df['Jenis_PO_AH'] = kolom_ah
 
-    # Ambil Kolom AI (index ke-34, 'Lokasi')
     if df.shape[1] > 34:
         kolom_ai = df.iloc[:, 34].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
         kolom_ai[kolom_ai.isin(['nan', 'None', '<NA>', ''])] = pd.NA
@@ -553,7 +585,6 @@ def load_data_hasil():
     else:
         df['Lokasi_AI'] = pd.NA
 
-    # Ambil Kolom AM (index ke-38) untuk detail PU
     if df.shape[1] > 38:
         kolom_am = df.iloc[:, 38].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
         kolom_am[kolom_am.isin(['nan', 'None', '<NA>', '', '-'])] = pd.NA
@@ -561,11 +592,8 @@ def load_data_hasil():
     else:
         df['Detail_AM'] = pd.NA
 
-    # Filter langsung: singkirkan '#VALUE!' dari Kolom AH dan Lokasi 'Lab' dari Kolom AI
     df = df[df['Jenis_PO_AH'] != '#VALUE!'].copy()
     df = df[df['Lokasi_AI'].fillna('').astype(str).str.strip().str.upper() != 'LAB'].copy()
-
-    # Hapus baris subtotal/total di baris ke-2 (yang kolom Lot & Artikel-nya kosong)
     df = df[df['Lot'].notna() | df['Artikel'].notna()].copy()
 
     text_cols = [
@@ -588,6 +616,85 @@ def load_data_hasil():
     for col in ['Tanggal Proses', 'Tanggal Bongkar']:
         if col in df.columns:
             df[col] = parse_indo_date(df[col])
+
+    return df
+
+@st.cache_data(ttl=60)
+def load_data_finish():
+    df_raw = pd.read_csv(url_finish, dtype=str)
+    if any("<!DOCTYPE html>" in str(col) or "<html" in str(col) for col in df_raw.columns):
+        return None
+
+    # Pemetaan posisi kolom tetap berdasarkan struktur sheet MASTER DATA
+    col_index_map = {
+        0: "Partai",
+        1: "Artikel",
+        2: "Origin",
+        3: "Grade Finish",
+        4: "Jenis",
+        5: "Lembar",
+        6: "Sqft",
+        7: "Grade Pickle",
+        8: "Status",
+        14: "%Ingrade",
+        16: "%Upgrade",
+        18: "%Downgrade",
+        24: "%Akumulasi Outgrade",
+        26: "%Susut",
+        28: "S1%",
+        30: "S2%",
+        32: "S3%",
+        34: "Tebal%",
+        36: "Tipis%",
+        38: "Tebal Punggung%",
+        40: "Standar%",
+        42: "Lighter%",
+        44: "Darker%",
+        46: "WTO Muda%",
+        48: "WTO Tua%",
+        60: "R%",
+        68: "RPK%",
+        70: "RPS%",
+        72: "Rapuh%",
+    }
+
+    data_dict = {}
+    for idx, clean_name in col_index_map.items():
+        if idx < df_raw.shape[1]:
+            data_dict[clean_name] = df_raw.iloc[:, idx]
+        else:
+            data_dict[clean_name] = pd.Series([pd.NA] * len(df_raw), index=df_raw.index)
+
+    df = pd.DataFrame(data_dict)
+
+    text_cols = ["Partai", "Artikel", "Origin", "Grade Finish", "Jenis", "Grade Pickle", "Status"]
+    for col in text_cols:
+        df[col] = df[col].apply(lambda x: str(x).strip() if pd.notna(x) else pd.NA)
+        df.loc[df[col].isin(["nan", "None", "<NA>", "", "-"]), col] = pd.NA
+
+    # Filter baris valid (memiliki Nomor Partai & bukan baris header/total)
+    df = df[df["Partai"].notna()].copy()
+    df = df[~df["Partai"].str.upper().isin(["PARTAI", "TOTAL", "GRAND TOTAL", "RATA-RATA", "AVERAGE"])].copy()
+
+    if "Jenis" in df.columns:
+        df["Jenis"] = df["Jenis"].apply(lambda x: x.title() if pd.notna(x) else pd.NA)
+    if "Status" in df.columns:
+        df["Status"] = df["Status"].apply(lambda x: x.upper() if pd.notna(x) else pd.NA)
+
+    for num_col in ["Lembar", "Sqft"]:
+        df[num_col] = df[num_col].apply(parse_indo_number)
+
+    pct_cols = [
+        "%Ingrade", "%Upgrade", "%Downgrade", "%Akumulasi Outgrade",
+        "%Susut",
+        "S1%", "S2%", "S3%",
+        "Tebal%", "Tipis%", "Tebal Punggung%",
+        "Standar%", "Lighter%", "Darker%", "WTO Muda%", "WTO Tua%",
+        "R%",
+        "RPK%", "RPS%", "Rapuh%"
+    ]
+    for p_col in pct_cols:
+        df[p_col] = df[p_col].apply(parse_percent_value)
 
     return df
 
@@ -680,7 +787,6 @@ if menu_pilihan == "WIP Produksi":
     # --- 2. MONITORING STATUS PRODUKSI & WIP (SCORECARD 4 WEEK + TABEL 1 BARIS RAPAT) ---
     st.subheader("🏭 Monitoring Status Produksi & WIP (Posisi RETANNING)")
 
-    # A. Scorecard Persentase Pencapaian Target Mingguan (4 Week Terbaru Otomatis, Target: 404.000 Sqft / Week)
     st.markdown(
         f"<div style='font-size: 13.5px; font-weight: 700; color: {COLOR_NAVY}; margin-bottom: 4px;'>"
         f"📈 Persentase Pencapaian Target / Week — 4 Week Terakhir (Target: {TARGET_MINGGUAN_SQFT:,.0f} Sqft / Week)</div>",
@@ -725,7 +831,6 @@ if menu_pilihan == "WIP Produksi":
         (df_filtered['WIP'].notna())
     ].copy()
 
-    # Filter khusus Article hanya untuk tabel-tabel Monitoring Status Produksi & WIP di bawahnya
     mon_col1, _ = st.columns([1.4, 2.6])
     with mon_col1:
         mon_art_options = sorted(df_wip_retanning['Article'].dropna().unique())
@@ -988,7 +1093,6 @@ elif menu_pilihan == "Hasil Produksi":
         st.warning("⚠️ Data Hasil Produksi belum terbaca. Pastikan akses Google Sheets diatur ke **Anyone with the link (Viewer)**.")
         st.stop()
 
-    # Data utama (tanpa TRIAL / TRIAL PRODUKSI di Kolom AH dan tanpa Lab di Kolom AI)
     df_hasil = df_hasil_all[~df_hasil_all['Jenis_PO_AH'].str.contains('TRIAL', na=False)].copy()
 
     # --- 1. SCORECARD DATA HASIL PRODUKSI ---
@@ -1077,7 +1181,6 @@ elif menu_pilihan == "Hasil Produksi":
         bulanan = bulanan.sort_values('urutan')
         bulanan['Label_Sqft'] = bulanan['Sqft'].apply(lambda v: f"{v:,.0f}")
 
-        # A. Total Sqft per Bulan
         st.markdown("**Total Sqft per Bulan**")
         fig_bln = px.bar(
             bulanan,
@@ -1095,7 +1198,6 @@ elif menu_pilihan == "Hasil Produksi":
         )
         st.plotly_chart(fig_bln, use_container_width=True)
 
-        # B. Scorecard Persentase Pencapaian Target per Kuartal (Januari - Desember, Target: 1.320.000 Sqft)
         st.markdown("**Persentase Pencapaian Target Produksi per Kuartal — Januari – Desember (Target: 1.320.000 Sqft / Bulan)**")
         df_q_src = df_h_filtered[df_h_filtered['Bulan_AF'].notna()].copy()
         df_q_src['bulan_num'] = df_q_src['Bulan_AF'].apply(
@@ -1448,3 +1550,253 @@ elif menu_pilihan == "Hasil Produksi":
                     ),
                     unsafe_allow_html=True
                 )
+
+
+# ==============================================================================
+# HALAMAN 3: ANALISA HASIL FINISH (SHEET 'MASTER DATA')
+# ==============================================================================
+elif menu_pilihan == "Analisa Hasil Finish":
+    render_header("ANALISA HASIL FINISH")
+
+    try:
+        df_fin = load_data_finish()
+    except Exception as e:
+        st.error(f"Gagal membaca data Analisa Hasil Finish dari Google Sheets: {e}")
+        st.stop()
+
+    if df_fin is None or df_fin.empty:
+        st.warning("⚠️ Data Analisa Hasil Finish belum terbaca. Pastikan akses Google Sheets diatur ke **Anyone with the link (Viewer)**.")
+        st.stop()
+
+    # --- 1. FILTER DATA (7 FILTER: PARTAI, ARTIKEL, ORIGIN, GRADE FINISH, JENIS, GRADE PICKLE, STATUS) ---
+    with st.container(border=True):
+        st.markdown(
+            f"<div style='font-size:15px; font-weight:700; color:{COLOR_NAVY}; margin-bottom:8px;'>"
+            f"🔍 FILTER DATA ANALISA HASIL FINISH <span style='font-size:12px; font-weight:500; color:{COLOR_TEAL};'>"
+            "(Kosongkan untuk menampilkan semua data)</span></div>",
+            unsafe_allow_html=True
+        )
+        ff1, ff2, ff3, ff4 = st.columns(4)
+        with ff1:
+            partai_opts = sorted(df_fin["Partai"].dropna().unique())
+            sel_partai = st.multiselect("Partai", options=partai_opts, default=[], placeholder="Pilih Partai...")
+        with ff2:
+            artikel_opts = sorted(df_fin["Artikel"].dropna().unique())
+            sel_artikel_fin = st.multiselect("Artikel", options=artikel_opts, default=[], placeholder="Pilih Artikel...")
+        with ff3:
+            origin_opts = sorted(df_fin["Origin"].dropna().unique())
+            sel_origin_fin = st.multiselect("Origin", options=origin_opts, default=[], placeholder="Pilih Origin...")
+        with ff4:
+            gfinish_opts = sorted(df_fin["Grade Finish"].dropna().unique())
+            sel_gfinish = st.multiselect("Grade Finish", options=gfinish_opts, default=[], placeholder="Pilih Grade Finish...")
+
+        ff5, ff6, ff7, _ = st.columns(4)
+        with ff5:
+            jenis_opts = sorted(df_fin["Jenis"].dropna().unique())
+            sel_jenis_fin = st.multiselect("Jenis", options=jenis_opts, default=[], placeholder="Pilih Jenis...")
+        with ff6:
+            gpickle_opts = sorted(df_fin["Grade Pickle"].dropna().unique())
+            sel_gpickle = st.multiselect("Grade Pickle", options=gpickle_opts, default=[], placeholder="Pilih Grade Pickle...")
+        with ff7:
+            status_opts = sorted(df_fin["Status"].dropna().unique())
+            sel_status_fin = st.multiselect("Status", options=status_opts, default=[], placeholder="Pilih Status...")
+
+    df_fin_filtered = df_fin.copy()
+    if sel_partai:
+        df_fin_filtered = df_fin_filtered[df_fin_filtered["Partai"].isin(sel_partai)]
+    if sel_artikel_fin:
+        df_fin_filtered = df_fin_filtered[df_fin_filtered["Artikel"].isin(sel_artikel_fin)]
+    if sel_origin_fin:
+        df_fin_filtered = df_fin_filtered[df_fin_filtered["Origin"].isin(sel_origin_fin)]
+    if sel_gfinish:
+        df_fin_filtered = df_fin_filtered[df_fin_filtered["Grade Finish"].isin(sel_gfinish)]
+    if sel_jenis_fin:
+        df_fin_filtered = df_fin_filtered[df_fin_filtered["Jenis"].isin(sel_jenis_fin)]
+    if sel_gpickle:
+        df_fin_filtered = df_fin_filtered[df_fin_filtered["Grade Pickle"].isin(sel_gpickle)]
+    if sel_status_fin:
+        df_fin_filtered = df_fin_filtered[df_fin_filtered["Status"].isin(sel_status_fin)]
+
+    if df_fin_filtered.empty:
+        st.info("Tidak ada data yang sesuai dengan kombinasi filter yang dipilih.")
+        st.stop()
+
+    # Ringkasan singkat jumlah partai aktif
+    c_top1, c_top2, c_top3 = st.columns(3)
+    with c_top1:
+        st.markdown(render_kpi_card("Jumlah Partai Terpilih", f"{df_fin_filtered['Partai'].nunique():,}", COLOR_NAVY, "rgba(18, 52, 88, 0.08)", COLOR_NAVY, compact=True), unsafe_allow_html=True)
+    with c_top2:
+        st.markdown(render_kpi_card("Total Lembar", f"{df_fin_filtered['Lembar'].sum():,.0f}", COLOR_TEAL, "rgba(78, 141, 156, 0.12)", COLOR_TEAL, compact=True), unsafe_allow_html=True)
+    with c_top3:
+        st.markdown(render_kpi_card("Total Sqft", f"{df_fin_filtered['Sqft'].sum():,.0f}", COLOR_MINT, "rgba(133, 199, 154, 0.18)", COLOR_NAVY, compact=True), unsafe_allow_html=True)
+
+    st.divider()
+
+    # Agregasi per Nomor Partai (menjaga urutan kemunculan data)
+    df_fin_filtered["_order"] = range(len(df_fin_filtered))
+    partai_order = (
+        df_fin_filtered.groupby("Partai", as_index=False)["_order"]
+        .min()
+        .sort_values("_order")["Partai"]
+        .tolist()
+    )
+
+    def render_finish_line_section(judul_grafik, metrik_cols, color_map):
+        st.subheader(judul_grafik)
+        agg_df = (
+            df_fin_filtered.groupby("Partai", as_index=False)[metrik_cols]
+            .mean()
+        )
+        agg_df["Partai"] = pd.Categorical(agg_df["Partai"], categories=partai_order, ordered=True)
+        agg_df = agg_df.sort_values("Partai")
+
+        # Hitung rata-rata persentase keseluruhan dari baris terfilter
+        avg_values = {col: df_fin_filtered[col].mean(skipna=True) for col in metrik_cols}
+
+        long_df = agg_df.melt(
+            id_vars=["Partai"],
+            value_vars=metrik_cols,
+            var_name="Kategori",
+            value_name="Persen"
+        ).dropna(subset=["Persen"])
+
+        col_chart, col_cards = st.columns([2.7, 1.0], gap="medium")
+
+        with col_chart:
+            if not long_df.empty:
+                n_partai = len(partai_order)
+                chart_height = max(420, min(1400, n_partai * 22))
+                max_x = max(10.0, float(long_df["Persen"].max()) * 1.12)
+
+                fig = px.line(
+                    long_df,
+                    x="Persen",
+                    y="Partai",
+                    color="Kategori",
+                    markers=True,
+                    color_discrete_map=color_map,
+                    category_orders={"Partai": partai_order, "Kategori": metrik_cols},
+                    height=chart_height
+                )
+                fig.update_traces(
+                    line=dict(width=2.5),
+                    marker=dict(size=7),
+                    hovertemplate="<b>Partai: %{y}</b><br>%{fullData.name}: %{x:.2f}%<extra></extra>"
+                )
+                fig.update_layout(
+                    margin=dict(t=25, b=25, l=10, r=15),
+                    xaxis_title="Persentase (%)",
+                    xaxis_ticksuffix="%",
+                    xaxis_range=[0, max_x],
+                    yaxis_title="Nomor Partai",
+                    yaxis=dict(type="category", autorange="reversed"),
+                    legend_title="",
+                    legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0)
+                )
+                st.plotly_chart(fig, use_container_width=True)
+            else:
+                st.info("Data persentase tidak tersedia pada filter ini.")
+
+        with col_cards:
+            with st.container(border=True):
+                st.markdown(
+                    f"<div style='font-size: 13.5px; font-weight: 700; color: {COLOR_NAVY}; "
+                    f"text-align: center; margin-bottom: 6px;'>📊 Rata-Rata Persentase</div>",
+                    unsafe_allow_html=True
+                )
+                for m_col in metrik_cols:
+                    val_avg = avg_values.get(m_col, float("nan"))
+                    val_str = f"{val_avg:.2f}%" if pd.notna(val_avg) else "0.00%"
+                    c_hex = color_map.get(m_col, COLOR_NAVY)
+                    st.markdown(
+                        render_kpi_card(
+                            label=f"Rata-rata {m_col}",
+                            value=val_str,
+                            border_hex=c_hex,
+                            bg_rgba="rgba(255, 255, 255, 0.85)",
+                            accent_hex=COLOR_NAVY,
+                            compact=True
+                        ),
+                        unsafe_allow_html=True
+                    )
+
+        st.divider()
+
+    # --- GRAFIK 1: %Ingrade, %Upgrade, %Downgrade, %Akumulasi Outgrade ---
+    render_finish_line_section(
+        "1️⃣ Grafik Grade (%Ingrade, %Upgrade, %Downgrade, %Akumulasi Outgrade)",
+        ["%Ingrade", "%Upgrade", "%Downgrade", "%Akumulasi Outgrade"],
+        {
+            "%Ingrade": COLOR_NAVY,
+            "%Upgrade": COLOR_MINT,
+            "%Downgrade": COLOR_AMBER,
+            "%Akumulasi Outgrade": COLOR_CORAL,
+        }
+    )
+
+    # --- GRAFIK 2: %Susut ---
+    render_finish_line_section(
+        "2️⃣ Grafik Susut (%Susut)",
+        ["%Susut"],
+        {
+            "%Susut": COLOR_TEAL,
+        }
+    )
+
+    # --- GRAFIK 3: S1%, S2%, S3% ---
+    render_finish_line_section(
+        "3️⃣ Grafik Seleksi Size (S1%, S2%, S3%)",
+        ["S1%", "S2%", "S3%"],
+        {
+            "S1%": COLOR_NAVY,
+            "S2%": COLOR_TEAL,
+            "S3%": COLOR_MINT,
+        }
+    )
+
+    # --- GRAFIK 4: Tebal%, Tipis%, Tebal Punggung% ---
+    render_finish_line_section(
+        "4️⃣ Grafik Ketebalan (Tebal%, Tipis%, Tebal Punggung%)",
+        ["Tebal%", "Tipis%", "Tebal Punggung%"],
+        {
+            "Tebal%": COLOR_NAVY,
+            "Tipis%": COLOR_TEAL,
+            "Tebal Punggung%": COLOR_AMBER,
+        }
+    )
+
+    # --- GRAFIK 5: Standar%, Lighter%, Darker%, WTO Muda%, WTO Tua% ---
+    render_finish_line_section(
+        "5️⃣ Grafik Warna / Shade (Standar%, Lighter%, Darker%, WTO Muda%, WTO Tua%)",
+        ["Standar%", "Lighter%", "Darker%", "WTO Muda%", "WTO Tua%"],
+        {
+            "Standar%": COLOR_NAVY,
+            "Lighter%": COLOR_MINT,
+            "Darker%": COLOR_TEAL,
+            "WTO Muda%": COLOR_AMBER,
+            "WTO Tua%": COLOR_CORAL,
+        }
+    )
+
+    # --- GRAFIK 6: R% ---
+    render_finish_line_section(
+        "6️⃣ Grafik Reject (R%)",
+        ["R%"],
+        {
+            "R%": COLOR_CORAL,
+        }
+    )
+
+    # --- GRAFIK 7: RPK%, RPS%, Rapuh% ---
+    render_finish_line_section(
+        "7️⃣ Grafik Rincian Reject Fisik (RPK%, RPS%, Rapuh%)",
+        ["RPK%", "RPS%", "Rapuh%"],
+        {
+            "RPK%": COLOR_NAVY,
+            "RPS%": COLOR_TEAL,
+            "Rapuh%": COLOR_CORAL,
+        }
+    )
+
+    with st.expander("📋 Lihat Tabel Detail Data Hasil Finish"):
+        st.dataframe(df_fin_filtered.drop(columns=["_order"], errors="ignore"), use_container_width=True)
