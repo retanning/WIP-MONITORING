@@ -196,8 +196,9 @@ GID_HASIL = "0"  # Tab 'Retanning'
 url_hasil = f"https://docs.google.com/spreadsheets/d/{SHEET_ID_HASIL}/export?format=csv&gid={GID_HASIL}"
 
 SHEET_ID_FINISH = "1hdlzpoYx6CAnTRKrKFyWw9wcKyoyShXoyhbrUU8KPAI"
-GID_FINISH = "0"  # Tab 'MASTER DATA'
-url_finish = f"https://docs.google.com/spreadsheets/d/{SHEET_ID_FINISH}/export?format=csv&gid={GID_FINISH}"
+url_finish_gviz = f"https://docs.google.com/spreadsheets/d/{SHEET_ID_FINISH}/gviz/tq?tqx=out:csv&sheet=MASTER%20DATA"
+url_finish_csv = f"https://docs.google.com/spreadsheets/d/{SHEET_ID_FINISH}/export?format=csv"
+url_finish_xlsx = f"https://docs.google.com/spreadsheets/d/{SHEET_ID_FINISH}/export?format=xlsx"
 
 TARGET_MINGGUAN_SQFT = 404_000
 TARGET_BULANAN_SQFT = 1_320_000
@@ -621,49 +622,80 @@ def load_data_hasil():
 
 @st.cache_data(ttl=60)
 def load_data_finish():
-    df_raw = pd.read_csv(url_finish, dtype=str)
-    if any("<!DOCTYPE html>" in str(col) or "<html" in str(col) for col in df_raw.columns):
+    df_raw = None
+    last_err = None
+
+    # 1. Coba baca langsung berdasarkan nama sheet 'MASTER DATA' (menghindari HTTP 400 akibat gid)
+    for csv_url in [url_finish_gviz, url_finish_csv]:
+        try:
+            temp_df = pd.read_csv(csv_url, dtype=str)
+            if not any("<!DOCTYPE html>" in str(col) or "<html" in str(col) for col in temp_df.columns):
+                df_raw = temp_df
+                break
+        except Exception as e:
+            last_err = e
+
+    # 2. Fallback ke format Excel (.xlsx) jika endpoint CSV gagal
+    if df_raw is None:
+        try:
+            df_raw = pd.read_excel(url_finish_xlsx, sheet_name="MASTER DATA", dtype=str)
+        except Exception as e:
+            if last_err is not None:
+                raise last_err
+            raise e
+
+    if df_raw is None or df_raw.empty:
         return None
 
-    # Pemetaan posisi kolom tetap berdasarkan struktur sheet MASTER DATA
-    col_index_map = {
-        0: "Partai",
-        1: "Artikel",
-        2: "Origin",
-        3: "Grade Finish",
-        4: "Jenis",
-        5: "Lembar",
-        6: "Sqft",
-        7: "Grade Pickle",
-        8: "Status",
-        14: "%Ingrade",
-        16: "%Upgrade",
-        18: "%Downgrade",
-        24: "%Akumulasi Outgrade",
-        26: "%Susut",
-        28: "S1%",
-        30: "S2%",
-        32: "S3%",
-        34: "Tebal%",
-        36: "Tipis%",
-        38: "Tebal Punggung%",
-        40: "Standar%",
-        42: "Lighter%",
-        44: "Darker%",
-        46: "WTO Muda%",
-        48: "WTO Tua%",
-        60: "R%",
-        68: "RPK%",
-        70: "RPS%",
-        72: "Rapuh%",
+    df_raw.columns = df_raw.columns.astype(str).str.strip()
+    header_lookup = {col.strip().upper(): col for col in df_raw.columns}
+
+    # Pemetaan: nama_bersih -> (daftar_kemungkinan_header, fallback_index)
+    col_specs = {
+        "Partai": (["PARTAI"], 0),
+        "Artikel": (["ARTIKEL"], 1),
+        "Origin": (["ORIGIN"], 2),
+        "Grade Finish": (["GRADE FINISH"], 3),
+        "Jenis": (["JENIS"], 4),
+        "Lembar": (["LEMBAR"], 5),
+        "Sqft": (["SQFT"], 6),
+        "Grade Pickle": (["GRADE PICKLE"], 7),
+        "Status": (["STATUS"], 8),
+        "%Ingrade": (["%INGRADE"], 14),
+        "%Upgrade": (["%UPGRADE"], 16),
+        "%Downgrade": (["%DOWNGRADE"], 18),
+        "%Akumulasi Outgrade": (["%AKUMULASI OUTGRADE (RFT)", "%AKUMULASI OUTGRADE"], 24),
+        "%Susut": (["%SUSUT", "SUSUT%"], 26),
+        "S1%": (["S1%"], 28),
+        "S2%": (["S2%"], 30),
+        "S3%": (["S3%"], 32),
+        "Tebal%": (["TEBAL%"], 34),
+        "Tipis%": (["TIPIS%"], 36),
+        "Tebal Punggung%": (["TEBAL PUNGGUNG%"], 38),
+        "Standar%": (["STANDAR%"], 40),
+        "Lighter%": (["LIGHTER%"], 42),
+        "Darker%": (["DARKER%"], 44),
+        "WTO Muda%": (["WTO MUDA%"], 46),
+        "WTO Tua%": (["WTO TUA%"], 48),
+        "R%": (["R%"], 60),
+        "RPK%": (["RPK%"], 68),
+        "RPS%": (["RPS%"], 70),
+        "Rapuh%": (["RAPUH%"], 72),
     }
 
     data_dict = {}
-    for idx, clean_name in col_index_map.items():
-        if idx < df_raw.shape[1]:
-            data_dict[clean_name] = df_raw.iloc[:, idx]
-        else:
-            data_dict[clean_name] = pd.Series([pd.NA] * len(df_raw), index=df_raw.index)
+    for clean_name, (aliases, fallback_idx) in col_specs.items():
+        matched_series = None
+        for alias in aliases:
+            if alias in header_lookup:
+                matched_series = df_raw[header_lookup[alias]]
+                break
+        if matched_series is None:
+            if fallback_idx < df_raw.shape[1]:
+                matched_series = df_raw.iloc[:, fallback_idx]
+            else:
+                matched_series = pd.Series([pd.NA] * len(df_raw), index=df_raw.index)
+        data_dict[clean_name] = matched_series
 
     df = pd.DataFrame(data_dict)
 
