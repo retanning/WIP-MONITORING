@@ -1804,6 +1804,26 @@ elif menu_pilihan == "Analisa Hasil Finish":
         # Hitung rata-rata persentase keseluruhan dari baris terfilter
         avg_values = {col: df_fin_filtered[col].mean(skipna=True) for col in metrik_cols}
 
+        # --- SCORECARD RATA-RATA PERSENTASE DI ATAS GRAFIK (HORIZONTAL) ---
+        card_cols = st.columns(len(metrik_cols), gap="small")
+        for idx_m, m_col in enumerate(metrik_cols):
+            val_avg = avg_values.get(m_col, float("nan"))
+            val_str = f"{val_avg:.2f}%" if pd.notna(val_avg) else "0.00%"
+            c_hex = color_map.get(m_col, COLOR_NAVY)
+            with card_cols[idx_m]:
+                st.markdown(
+                    render_kpi_card(
+                        label=f"Rata-rata {m_col}",
+                        value=val_str,
+                        border_hex=c_hex,
+                        bg_rgba="rgba(255, 255, 255, 0.90)",
+                        accent_hex=COLOR_NAVY,
+                        compact=True
+                    ),
+                    unsafe_allow_html=True
+                )
+
+        # --- GRAFIK GARIS LEBAR PENUH DENGAN UNIFIED HOVER ---
         long_df = agg_df.melt(
             id_vars=["Partai"],
             value_vars=metrik_cols,
@@ -1811,65 +1831,49 @@ elif menu_pilihan == "Analisa Hasil Finish":
             value_name="Persen"
         ).dropna(subset=["Persen"])
 
-        col_chart, col_cards = st.columns([2.7, 1.0], gap="medium")
+        if not long_df.empty:
+            max_y = max(10.0, float(long_df["Persen"].max()) * 1.15)
 
-        with col_chart:
-            if not long_df.empty:
-                max_y = max(10.0, float(long_df["Persen"].max()) * 1.15)
-
-                fig = px.line(
-                    long_df,
-                    x="Partai",
-                    y="Persen",
-                    color="Kategori",
-                    markers=True,
-                    color_discrete_map=color_map,
-                    category_orders={"Partai": partai_order, "Kategori": metrik_cols},
-                    height=430
-                )
-                fig.update_traces(
-                    mode="lines+markers",
-                    line=dict(width=2.5),
-                    marker=dict(size=7),
-                    connectgaps=True,
-                    hovertemplate="<b>Partai: %{x}</b><br>%{fullData.name}: %{y:.2f}%<extra></extra>"
-                )
-                fig.update_layout(
-                    margin=dict(t=35, b=45, l=15, r=15),
-                    xaxis_title="Nomor Partai (Lot)",
-                    xaxis=dict(type="category", tickangle=-45),
-                    yaxis_title="Persentase (%)",
-                    yaxis_ticksuffix="%",
-                    yaxis_range=[0, max_y],
-                    legend_title="",
-                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0)
-                )
-                st.plotly_chart(fig, use_container_width=True)
-            else:
-                st.info("Data persentase tidak tersedia pada filter ini.")
-
-        with col_cards:
-            with st.container(border=True):
-                st.markdown(
-                    f"<div style='font-size: 13.5px; font-weight: 700; color: {COLOR_NAVY}; "
-                    f"text-align: center; margin-bottom: 6px;'>📊 Rata-Rata Persentase</div>",
-                    unsafe_allow_html=True
-                )
-                for m_col in metrik_cols:
-                    val_avg = avg_values.get(m_col, float("nan"))
-                    val_str = f"{val_avg:.2f}%" if pd.notna(val_avg) else "0.00%"
-                    c_hex = color_map.get(m_col, COLOR_NAVY)
-                    st.markdown(
-                        render_kpi_card(
-                            label=f"Rata-rata {m_col}",
-                            value=val_str,
-                            border_hex=c_hex,
-                            bg_rgba="rgba(255, 255, 255, 0.85)",
-                            accent_hex=COLOR_NAVY,
-                            compact=True
-                        ),
-                        unsafe_allow_html=True
-                    )
+            fig = px.line(
+                long_df,
+                x="Partai",
+                y="Persen",
+                color="Kategori",
+                markers=True,
+                color_discrete_map=color_map,
+                category_orders={"Partai": partai_order, "Kategori": metrik_cols},
+                height=440
+            )
+            fig.update_traces(
+                mode="lines+markers",
+                line=dict(width=2.5),
+                marker=dict(size=7),
+                connectgaps=True,
+                hovertemplate="%{y:.2f}%<extra>%{fullData.name}</extra>"
+            )
+            fig.update_layout(
+                margin=dict(t=40, b=45, l=15, r=15),
+                hovermode="x unified",
+                hoverlabel=dict(
+                    bgcolor="rgba(255, 255, 255, 0.96)",
+                    bordercolor=COLOR_NAVY,
+                    font=dict(size=12.5, color=COLOR_NAVY)
+                ),
+                xaxis_title="Nomor Partai (Lot)",
+                xaxis=dict(
+                    type="category",
+                    tickangle=-45,
+                    hoverformat="%{x}"
+                ),
+                yaxis_title="Persentase (%)",
+                yaxis_ticksuffix="%",
+                yaxis_range=[0, max_y],
+                legend_title="",
+                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0)
+            )
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info("Data persentase tidak tersedia pada filter ini.")
 
         st.divider()
 
