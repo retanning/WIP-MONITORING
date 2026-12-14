@@ -271,6 +271,30 @@ PALETTE_PO = [
     ("#CDE9DF", "#123458")
 ]
 
+# --- FUNGSI BANTU FILTER SALING MENGIKUTI (CASCADING / CROSS-FILTER) ---
+def get_cascading_options(df_source, target_col, active_filters, key_name, sort_fn=None):
+    """
+    Menghasilkan opsi unik untuk target_col berdasarkan baris data yang lolos
+    seluruh filter aktif lainnya (selain target_col), sehingga opsi filter saling mengikuti.
+    """
+    df_sub = df_source
+    for col_name, selected_vals in active_filters.items():
+        if col_name != target_col and selected_vals:
+            df_sub = df_sub[df_sub[col_name].isin(selected_vals)]
+
+    raw_vals = df_sub[target_col].dropna().unique().tolist()
+    current_vals = st.session_state.get(key_name, [])
+    combined_vals = list(dict.fromkeys(raw_vals + [v for v in current_vals if v not in raw_vals]))
+
+    if sort_fn is not None:
+        return sorted(combined_vals, key=sort_fn)
+    return sorted(combined_vals)
+
+def reset_filter_keys(key_list):
+    for k in key_list:
+        if k in st.session_state:
+            st.session_state[k] = []
+
 def urutan_tahap_wip(nama_wip):
     s = str(nama_wip).strip().upper()
     if "STOCK" in s:
@@ -368,7 +392,6 @@ def parse_indo_number(val):
         return 0.0
 
 def parse_percent_value(val):
-    """Parsing kolom persentase baik yang berakhiran '%' maupun desimal murni (0.15 -> 15.0%)."""
     if pd.isna(val):
         return float('nan')
     if isinstance(val, (int, float)):
@@ -749,38 +772,67 @@ if menu_pilihan == "WIP Produksi":
 
     st.write("")
 
-    # --- FILTER DATA WIP ---
+    # --- FILTER DATA WIP (CASCADING / SALING MENGIKUTI) ---
+    wip_filter_keys = [
+        "wip_f_po", "wip_f_wip", "wip_f_art", "wip_f_warna",
+        "wip_f_origin", "wip_f_grade", "wip_f_plan"
+    ]
+    for k in wip_filter_keys:
+        if k not in st.session_state:
+            st.session_state[k] = []
+
+    wip_active_filters = {
+        "PO": st.session_state["wip_f_po"],
+        "WIP": st.session_state["wip_f_wip"],
+        "Article": st.session_state["wip_f_art"],
+        "Warna": st.session_state["wip_f_warna"],
+        "Origin": st.session_state["wip_f_origin"],
+        "Grade": st.session_state["wip_f_grade"],
+        "Status Planning": st.session_state["wip_f_plan"],
+    }
+
     with st.container(border=True):
-        st.markdown(
-            f"<div style='font-size:15px; font-weight:700; color:{COLOR_NAVY}; margin-bottom:8px;'>"
-            f"🔍 FILTER DATA WIP <span style='font-size:12px; font-weight:500; color:{COLOR_TEAL};'>"
-            "(Kosongkan untuk menampilkan semua data)</span></div>",
-            unsafe_allow_html=True
-        )
+        hdr_f1, btn_f1 = st.columns([5.5, 1.0])
+        with hdr_f1:
+            st.markdown(
+                f"<div style='font-size:15px; font-weight:700; color:{COLOR_NAVY}; margin-bottom:4px;'>"
+                f"🔍 FILTER DATA WIP <span style='font-size:12px; font-weight:500; color:{COLOR_TEAL};'>"
+                "(Opsi filter otomatis saling mengikuti data yang dipilih)</span></div>",
+                unsafe_allow_html=True
+            )
+        with btn_f1:
+            st.button(
+                "🔄 Reset Filter",
+                key="reset_wip_btn",
+                use_container_width=True,
+                on_click=reset_filter_keys,
+                args=(wip_filter_keys,)
+            )
+
         f_col1, f_col2, f_col3, f_col4 = st.columns(4)
         with f_col1:
-            po_list = sorted(df['PO'].dropna().unique())
-            sel_po = st.multiselect("Cari / Pilih Nomor PO", options=po_list, default=[], placeholder="Ketik atau pilih PO...")
+            po_list = get_cascading_options(df, "PO", wip_active_filters, "wip_f_po")
+            sel_po = st.multiselect("Cari / Pilih Nomor PO", options=po_list, key="wip_f_po", placeholder="Ketik atau pilih PO...")
         with f_col2:
-            wip_list = sorted(df['WIP'].dropna().unique())
-            sel_wip = st.multiselect("Status WIP", options=wip_list, default=[], placeholder="Pilih Status WIP...")
+            wip_list = get_cascading_options(df, "WIP", wip_active_filters, "wip_f_wip")
+            sel_wip = st.multiselect("Status WIP", options=wip_list, key="wip_f_wip", placeholder="Pilih Status WIP...")
         with f_col3:
-            art_list = sorted(df['Article'].dropna().unique())
-            sel_art = st.multiselect("Article", options=art_list, default=[], placeholder="Pilih Article...")
+            art_list = get_cascading_options(df, "Article", wip_active_filters, "wip_f_art")
+            sel_art = st.multiselect("Article", options=art_list, key="wip_f_art", placeholder="Pilih Article...")
         with f_col4:
-            warna_list = sorted(df['Warna'].dropna().unique())
-            sel_warna = st.multiselect("Warna", options=warna_list, default=[], placeholder="Ketik atau pilih Warna...")
+            warna_list = get_cascading_options(df, "Warna", wip_active_filters, "wip_f_warna")
+            sel_warna = st.multiselect("Warna", options=warna_list, key="wip_f_warna", placeholder="Ketik atau pilih Warna...")
 
         f_col5, f_col6, f_col7, _ = st.columns(4)
         with f_col5:
-            origin_list = sorted(df['Origin'].dropna().unique())
-            sel_origin = st.multiselect("Origin", options=origin_list, default=[], placeholder="Pilih Origin...")
+            origin_list = get_cascading_options(df, "Origin", wip_active_filters, "wip_f_origin")
+            sel_origin = st.multiselect("Origin", options=origin_list, key="wip_f_origin", placeholder="Pilih Origin...")
         with f_col6:
-            grade_list = sorted(df['Grade'].dropna().unique())
-            sel_grade = st.multiselect("Grade", options=grade_list, default=[], placeholder="Pilih Grade...")
+            grade_list = get_cascading_options(df, "Grade", wip_active_filters, "wip_f_grade")
+            sel_grade = st.multiselect("Grade", options=grade_list, key="wip_f_grade", placeholder="Pilih Grade...")
         with f_col7:
-            plan_list = sorted(df['Status Planning'].dropna().unique())
-            sel_plan = st.multiselect("Status Planning", options=plan_list, default=[], placeholder="Pilih Status Planning...")
+            plan_list = get_cascading_options(df, "Status Planning", wip_active_filters, "wip_f_plan")
+            sel_plan = st.multiselect("Status Planning", options=plan_list, key="wip_f_plan", placeholder="Pilih Status Planning...")
 
     df_filtered = df.copy()
     if sel_po:
@@ -1129,39 +1181,81 @@ elif menu_pilihan == "Hasil Produksi":
 
     st.write("")
 
-    # --- FILTER DATA HASIL PRODUKSI (1 BARIS PENUH) ---
+    # --- FILTER DATA HASIL PRODUKSI (CASCADING / SALING MENGIKUTI) ---
+    hasil_filter_keys = [
+        "hsl_f_tahun", "hsl_f_bulan", "hsl_f_week",
+        "hsl_f_lot", "hsl_f_artikel", "hsl_f_origin", "hsl_f_jenis"
+    ]
+    for k in hasil_filter_keys:
+        if k not in st.session_state:
+            st.session_state[k] = []
+
+    hasil_active_filters = {
+        "Tahun": st.session_state["hsl_f_tahun"],
+        "Bulan_AF": st.session_state["hsl_f_bulan"],
+        "Week": st.session_state["hsl_f_week"],
+        "Lot": st.session_state["hsl_f_lot"],
+        "Artikel": st.session_state["hsl_f_artikel"],
+        "Origin": st.session_state["hsl_f_origin"],
+        "Jenis": st.session_state["hsl_f_jenis"],
+    }
+
     with st.container(border=True):
-        st.markdown(
-            f"<div style='font-size:15px; font-weight:700; color:{COLOR_NAVY}; margin-bottom:8px;'>"
-            f"🔍 FILTER DATA HASIL PRODUKSI <span style='font-size:12px; font-weight:500; color:{COLOR_TEAL};'>"
-            "(Kosongkan untuk menampilkan semua data • Data Lokasi Lab &amp; #VALUE! otomatis dikecualikan)</span></div>",
-            unsafe_allow_html=True
-        )
+        hdr_hf, btn_hf = st.columns([5.5, 1.0])
+        with hdr_hf:
+            st.markdown(
+                f"<div style='font-size:15px; font-weight:700; color:{COLOR_NAVY}; margin-bottom:4px;'>"
+                f"🔍 FILTER DATA HASIL PRODUKSI <span style='font-size:12px; font-weight:500; color:{COLOR_TEAL};'>"
+                "(Opsi filter otomatis saling mengikuti data yang dipilih • Lokasi Lab &amp; #VALUE! dikecualikan)</span></div>",
+                unsafe_allow_html=True
+            )
+        with btn_hf:
+            st.button(
+                "🔄 Reset Filter",
+                key="reset_hasil_btn",
+                use_container_width=True,
+                on_click=reset_filter_keys,
+                args=(hasil_filter_keys,)
+            )
+
         hf1, hf2, hf3, hf4, hf5, hf6, hf7 = st.columns([0.85, 0.85, 0.8, 1.25, 1.55, 0.9, 0.9])
 
         with hf1:
-            tahun_list = sorted(df_hasil['Tahun'].dropna().unique(), reverse=True)
-            sel_tahun = st.multiselect("Tahun", options=tahun_list, default=[], placeholder="Semua")
+            tahun_list = sorted(
+                get_cascading_options(df_hasil, "Tahun", hasil_active_filters, "hsl_f_tahun"),
+                reverse=True
+            )
+            sel_tahun = st.multiselect("Tahun", options=tahun_list, key="hsl_f_tahun", placeholder="Semua")
         with hf2:
-            bulan_raw = df_hasil['Bulan_AF'].dropna().unique().tolist()
-            bulan_list = sorted(bulan_raw, key=lambda x: URUTAN_BULAN_SINGKAT.index(x) if x in URUTAN_BULAN_SINGKAT else 99)
-            sel_bulan = st.multiselect("Bulan", options=bulan_list, default=[], placeholder="Semua")
+            bulan_list = get_cascading_options(
+                df_hasil,
+                "Bulan_AF",
+                hasil_active_filters,
+                "hsl_f_bulan",
+                sort_fn=lambda x: URUTAN_BULAN_SINGKAT.index(x) if x in URUTAN_BULAN_SINGKAT else 99
+            )
+            sel_bulan = st.multiselect("Bulan", options=bulan_list, key="hsl_f_bulan", placeholder="Semua")
         with hf3:
-            week_raw = df_hasil['Week'].dropna().unique().tolist()
-            week_list = sorted(week_raw, key=lambda x: (0, int(float(x))) if x.replace('.', '', 1).isdigit() else (1, x))
-            sel_week = st.multiselect("Week", options=week_list, default=[], placeholder="Semua")
+            week_list = get_cascading_options(
+                df_hasil,
+                "Week",
+                hasil_active_filters,
+                "hsl_f_week",
+                sort_fn=lambda x: (0, int(float(x))) if str(x).replace('.', '', 1).isdigit() else (1, str(x))
+            )
+            sel_week = st.multiselect("Week", options=week_list, key="hsl_f_week", placeholder="Semua")
         with hf4:
-            lot_list = sorted(df_hasil['Lot'].dropna().unique())
-            sel_lot = st.multiselect("Lot", options=lot_list, default=[], placeholder="Cari Lot...")
+            lot_list = get_cascading_options(df_hasil, "Lot", hasil_active_filters, "hsl_f_lot")
+            sel_lot = st.multiselect("Lot", options=lot_list, key="hsl_f_lot", placeholder="Cari Lot...")
         with hf5:
-            art_h_list = sorted(df_hasil['Artikel'].dropna().unique())
-            sel_art_h = st.multiselect("Artikel", options=art_h_list, default=[], placeholder="Cari Artikel...")
+            art_h_list = get_cascading_options(df_hasil, "Artikel", hasil_active_filters, "hsl_f_artikel")
+            sel_art_h = st.multiselect("Artikel", options=art_h_list, key="hsl_f_artikel", placeholder="Cari Artikel...")
         with hf6:
-            orig_h_list = sorted(df_hasil['Origin'].dropna().unique())
-            sel_orig_h = st.multiselect("Origin", options=orig_h_list, default=[], placeholder="Semua")
+            orig_h_list = get_cascading_options(df_hasil, "Origin", hasil_active_filters, "hsl_f_origin")
+            sel_orig_h = st.multiselect("Origin", options=orig_h_list, key="hsl_f_origin", placeholder="Semua")
         with hf7:
-            jenis_list = sorted(df_hasil['Jenis'].dropna().unique())
-            sel_jenis = st.multiselect("Jenis", options=jenis_list, default=[], placeholder="Semua")
+            jenis_list = get_cascading_options(df_hasil, "Jenis", hasil_active_filters, "hsl_f_jenis")
+            sel_jenis = st.multiselect("Jenis", options=jenis_list, key="hsl_f_jenis", placeholder="Semua")
 
     def apply_common_filters(df_src, include_year=True):
         out = df_src.copy()
@@ -1448,7 +1542,7 @@ elif menu_pilihan == "Hasil Produksi":
                 column_config={
                     "Detail PU (Kolom AM)": st.column_config.TextColumn("Detail PU (Kolom AM)", width="large"),
                     "Count": st.column_config.NumberColumn("Count", format="%,d"),
-                    "Total_Sqft": st.column_config.NumberColumn("Total Sqft", format="%,.2f"),
+                    "Total Sqft": st.column_config.NumberColumn("Total Sqft", format="%,.2f"),
                 }
             )
         else:
@@ -1596,38 +1690,67 @@ elif menu_pilihan == "Analisa Hasil Finish":
         st.warning("⚠️ Data Analisa Hasil Finish belum terbaca. Pastikan akses Google Sheets diatur ke **Anyone with the link (Viewer)**.")
         st.stop()
 
-    # --- 1. FILTER DATA (7 FILTER: PARTAI, ARTIKEL, ORIGIN, GRADE FINISH, JENIS, GRADE PICKLE, STATUS) ---
+    # --- 1. FILTER DATA CASCADING (7 FILTER SALING MENGIKUTI) ---
+    fin_filter_keys = [
+        "fin_f_partai", "fin_f_artikel", "fin_f_origin",
+        "fin_f_gfinish", "fin_f_jenis", "fin_f_gpickle", "fin_f_status"
+    ]
+    for k in fin_filter_keys:
+        if k not in st.session_state:
+            st.session_state[k] = []
+
+    fin_active_filters = {
+        "Partai": st.session_state["fin_f_partai"],
+        "Artikel": st.session_state["fin_f_artikel"],
+        "Origin": st.session_state["fin_f_origin"],
+        "Grade Finish": st.session_state["fin_f_gfinish"],
+        "Jenis": st.session_state["fin_f_jenis"],
+        "Grade Pickle": st.session_state["fin_f_gpickle"],
+        "Status": st.session_state["fin_f_status"],
+    }
+
     with st.container(border=True):
-        st.markdown(
-            f"<div style='font-size:15px; font-weight:700; color:{COLOR_NAVY}; margin-bottom:8px;'>"
-            f"🔍 FILTER DATA ANALISA HASIL FINISH <span style='font-size:12px; font-weight:500; color:{COLOR_TEAL};'>"
-            "(Kosongkan untuk menampilkan semua data)</span></div>",
-            unsafe_allow_html=True
-        )
+        hdr_ff, btn_ff = st.columns([5.5, 1.0])
+        with hdr_ff:
+            st.markdown(
+                f"<div style='font-size:15px; font-weight:700; color:{COLOR_NAVY}; margin-bottom:4px;'>"
+                f"🔍 FILTER DATA ANALISA HASIL FINISH <span style='font-size:12px; font-weight:500; color:{COLOR_TEAL};'>"
+                "(Opsi filter otomatis saling mengikuti data yang dipilih)</span></div>",
+                unsafe_allow_html=True
+            )
+        with btn_ff:
+            st.button(
+                "🔄 Reset Filter",
+                key="reset_finish_btn",
+                use_container_width=True,
+                on_click=reset_filter_keys,
+                args=(fin_filter_keys,)
+            )
+
         ff1, ff2, ff3, ff4 = st.columns(4)
         with ff1:
-            partai_opts = sorted(df_fin["Partai"].dropna().unique())
-            sel_partai = st.multiselect("Partai", options=partai_opts, default=[], placeholder="Pilih Partai...")
+            partai_opts = get_cascading_options(df_fin, "Partai", fin_active_filters, "fin_f_partai")
+            sel_partai = st.multiselect("Partai", options=partai_opts, key="fin_f_partai", placeholder="Pilih Partai...")
         with ff2:
-            artikel_opts = sorted(df_fin["Artikel"].dropna().unique())
-            sel_artikel_fin = st.multiselect("Artikel", options=artikel_opts, default=[], placeholder="Pilih Artikel...")
+            artikel_opts = get_cascading_options(df_fin, "Artikel", fin_active_filters, "fin_f_artikel")
+            sel_artikel_fin = st.multiselect("Artikel", options=artikel_opts, key="fin_f_artikel", placeholder="Pilih Artikel...")
         with ff3:
-            origin_opts = sorted(df_fin["Origin"].dropna().unique())
-            sel_origin_fin = st.multiselect("Origin", options=origin_opts, default=[], placeholder="Pilih Origin...")
+            origin_opts = get_cascading_options(df_fin, "Origin", fin_active_filters, "fin_f_origin")
+            sel_origin_fin = st.multiselect("Origin", options=origin_opts, key="fin_f_origin", placeholder="Pilih Origin...")
         with ff4:
-            gfinish_opts = sorted(df_fin["Grade Finish"].dropna().unique())
-            sel_gfinish = st.multiselect("Grade Finish", options=gfinish_opts, default=[], placeholder="Pilih Grade Finish...")
+            gfinish_opts = get_cascading_options(df_fin, "Grade Finish", fin_active_filters, "fin_f_gfinish")
+            sel_gfinish = st.multiselect("Grade Finish", options=gfinish_opts, key="fin_f_gfinish", placeholder="Pilih Grade Finish...")
 
         ff5, ff6, ff7, _ = st.columns(4)
         with ff5:
-            jenis_opts = sorted(df_fin["Jenis"].dropna().unique())
-            sel_jenis_fin = st.multiselect("Jenis", options=jenis_opts, default=[], placeholder="Pilih Jenis...")
+            jenis_opts = get_cascading_options(df_fin, "Jenis", fin_active_filters, "fin_f_jenis")
+            sel_jenis_fin = st.multiselect("Jenis", options=jenis_opts, key="fin_f_jenis", placeholder="Pilih Jenis...")
         with ff6:
-            gpickle_opts = sorted(df_fin["Grade Pickle"].dropna().unique())
-            sel_gpickle = st.multiselect("Grade Pickle", options=gpickle_opts, default=[], placeholder="Pilih Grade Pickle...")
+            gpickle_opts = get_cascading_options(df_fin, "Grade Pickle", fin_active_filters, "fin_f_gpickle")
+            sel_gpickle = st.multiselect("Grade Pickle", options=gpickle_opts, key="fin_f_gpickle", placeholder="Pilih Grade Pickle...")
         with ff7:
-            status_opts = sorted(df_fin["Status"].dropna().unique())
-            sel_status_fin = st.multiselect("Status", options=status_opts, default=[], placeholder="Pilih Status...")
+            status_opts = get_cascading_options(df_fin, "Status", fin_active_filters, "fin_f_status")
+            sel_status_fin = st.multiselect("Status", options=status_opts, key="fin_f_status", placeholder="Pilih Status...")
 
     df_fin_filtered = df_fin.copy()
     if sel_partai:
