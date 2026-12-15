@@ -681,10 +681,10 @@ def load_data_finish():
         "Sqft": (["SQFT"], 6),
         "Grade Pickle": (["GRADE PICKLE"], 7),
         "Status": (["STATUS"], 8),
-        "%Ingrade": (["%INGRADE"], 14),
-        "%Upgrade": (["%UPGRADE"], 16),
-        "%Downgrade": (["%DOWNGRADE"], 18),
-        "%Akumulasi Outgrade": (["%AKUMULASI OUTGRADE (RFT)", "%AKUMULASI OUTGRADE"], 24),
+        "%Ingrade": (["%INGRADE", "INGRADE%"], 14),
+        "%Downgrade": (["%DOWNGRADE", "DOWNGRADE%"], 18),
+        "%Outspec": (["%OUTSPEC", "OUTSPEC%"], 20),
+        "%Outgrade": (["%OUTGRADE", "OUTGRADE%"], 22),
         "%Susut": (["%SUSUT", "SUSUT%"], 26),
         "S1%": (["S1%"], 28),
         "S2%": (["S2%"], 30),
@@ -736,7 +736,7 @@ def load_data_finish():
         df[num_col] = df[num_col].apply(parse_indo_number)
 
     pct_cols = [
-        "%Ingrade", "%Upgrade", "%Downgrade", "%Akumulasi Outgrade",
+        "%Ingrade", "%Downgrade", "%Outspec", "%Outgrade",
         "%Susut",
         "S1%", "S2%", "S3%",
         "Tebal%", "Tipis%", "Tebal Punggung%",
@@ -1920,15 +1920,15 @@ elif menu_pilihan == "Analisa Hasil Finish":
 
         st.divider()
 
-    # --- GRAFIK 1: %Ingrade, %Upgrade, %Downgrade, %Akumulasi Outgrade ---
+    # --- GRAFIK 1: %Ingrade, %Downgrade, %Outspec, %Outgrade ---
     render_finish_line_section(
-        "1️⃣ Grafik Grade (%Ingrade, %Upgrade, %Downgrade, %Akumulasi Outgrade)",
-        ["%Ingrade", "%Upgrade", "%Downgrade", "%Akumulasi Outgrade"],
+        "1️⃣ Grafik Grade (%Ingrade, %Downgrade, %Outspec, %Outgrade)",
+        ["%Ingrade", "%Downgrade", "%Outspec", "%Outgrade"],
         {
             "%Ingrade": COLOR_NAVY,
-            "%Upgrade": COLOR_MINT,
             "%Downgrade": COLOR_AMBER,
-            "%Akumulasi Outgrade": COLOR_CORAL,
+            "%Outspec": COLOR_TEAL,
+            "%Outgrade": COLOR_CORAL,
         },
         chart_key="grade"
     )
