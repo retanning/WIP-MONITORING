@@ -4,6 +4,7 @@ import plotly.express as px
 import base64
 import datetime
 import html
+import math
 import os
 import re
 
@@ -41,11 +42,17 @@ st.markdown(
         background-color: {COLOR_NAVY} !important;
         color: {COLOR_CREAM} !important;
     }}
-    /* Merapikan jarak label filter agar 1 baris tetap proporsional */
-    div[data-testid="stMultiSelect"] label p {{
+    /* Merapikan jarak label filter agar tetap proporsional */
+    div[data-testid="stMultiSelect"] label p,
+    div[data-testid="stSlider"] label p {{
         font-size: 13px !important;
         font-weight: 600 !important;
         color: {COLOR_NAVY} !important;
+    }}
+    /* Warna aksen slider agar serasi dengan palet utama */
+    div[data-testid="stSlider"] div[role="slider"] {{
+        background-color: {COLOR_NAVY} !important;
+        border-color: {COLOR_NAVY} !important;
     }}
 
     /* =========================================================================
@@ -290,10 +297,14 @@ def get_cascading_options(df_source, target_col, active_filters, key_name, sort_
         return sorted(combined_vals, key=sort_fn)
     return sorted(combined_vals)
 
-def reset_filter_keys(key_list):
+def reset_filter_keys(key_list, slider_keys=None):
     for k in key_list:
         if k in st.session_state:
             st.session_state[k] = []
+    if slider_keys:
+        for sk in slider_keys:
+            if sk in st.session_state:
+                del st.session_state[sk]
 
 def urutan_tahap_wip(nama_wip):
     s = str(nama_wip).strip().upper()
@@ -1690,21 +1701,39 @@ elif menu_pilihan == "Analisa Hasil Finish":
         st.warning("⚠️ Data Analisa Hasil Finish belum terbaca. Pastikan akses Google Sheets diatur ke **Anyone with the link (Viewer)**.")
         st.stop()
 
-    # --- 1. FILTER DATA CASCADING (7 FILTER SALING MENGIKUTI) ---
+    # --- 1. FILTER DATA CASCADING + RANGE SLIDER SQFT ---
     fin_filter_keys = [
         "fin_f_partai", "fin_f_artikel", "fin_f_origin",
-        "fin_f_gfinish", "fin_f_jenis", "fin_f_gpickle", "fin_f_status"
+        "fin_f_gfinish", "fin_f_gpickle", "fin_f_status"
     ]
     for k in fin_filter_keys:
         if k not in st.session_state:
             st.session_state[k] = []
+
+    sqft_min_global = int(math.floor(df_fin["Sqft"].min())) if not df_fin["Sqft"].isna().all() else 0
+    sqft_max_global = int(math.ceil(df_fin["Sqft"].max())) if not df_fin["Sqft"].isna().all() else 10000
+    if sqft_max_global <= sqft_min_global:
+        sqft_max_global = sqft_min_global + 1
+
+    if "fin_f_sqft_range" not in st.session_state:
+        st.session_state["fin_f_sqft_range"] = (sqft_min_global, sqft_max_global)
+    else:
+        cur_min, cur_max = st.session_state["fin_f_sqft_range"]
+        clamped_min = max(sqft_min_global, min(int(cur_min), sqft_max_global))
+        clamped_max = max(clamped_min, min(int(cur_max), sqft_max_global))
+        st.session_state["fin_f_sqft_range"] = (clamped_min, clamped_max)
+
+    aktif_min_sqft, aktif_max_sqft = st.session_state["fin_f_sqft_range"]
+    df_fin_sqft_base = df_fin[
+        (df_fin["Sqft"] >= aktif_min_sqft) &
+        (df_fin["Sqft"] <= aktif_max_sqft)
+    ]
 
     fin_active_filters = {
         "Partai": st.session_state["fin_f_partai"],
         "Artikel": st.session_state["fin_f_artikel"],
         "Origin": st.session_state["fin_f_origin"],
         "Grade Finish": st.session_state["fin_f_gfinish"],
-        "Jenis": st.session_state["fin_f_jenis"],
         "Grade Pickle": st.session_state["fin_f_gpickle"],
         "Status": st.session_state["fin_f_status"],
     }
@@ -1724,35 +1753,43 @@ elif menu_pilihan == "Analisa Hasil Finish":
                 key="reset_finish_btn",
                 use_container_width=True,
                 on_click=reset_filter_keys,
-                args=(fin_filter_keys,)
+                args=(fin_filter_keys, ["fin_f_sqft_range"])
             )
 
         ff1, ff2, ff3, ff4 = st.columns(4)
         with ff1:
-            partai_opts = get_cascading_options(df_fin, "Partai", fin_active_filters, "fin_f_partai")
+            partai_opts = get_cascading_options(df_fin_sqft_base, "Partai", fin_active_filters, "fin_f_partai")
             sel_partai = st.multiselect("Partai", options=partai_opts, key="fin_f_partai", placeholder="Pilih Partai...")
         with ff2:
-            artikel_opts = get_cascading_options(df_fin, "Artikel", fin_active_filters, "fin_f_artikel")
+            artikel_opts = get_cascading_options(df_fin_sqft_base, "Artikel", fin_active_filters, "fin_f_artikel")
             sel_artikel_fin = st.multiselect("Artikel", options=artikel_opts, key="fin_f_artikel", placeholder="Pilih Artikel...")
         with ff3:
-            origin_opts = get_cascading_options(df_fin, "Origin", fin_active_filters, "fin_f_origin")
+            origin_opts = get_cascading_options(df_fin_sqft_base, "Origin", fin_active_filters, "fin_f_origin")
             sel_origin_fin = st.multiselect("Origin", options=origin_opts, key="fin_f_origin", placeholder="Pilih Origin...")
         with ff4:
-            gfinish_opts = get_cascading_options(df_fin, "Grade Finish", fin_active_filters, "fin_f_gfinish")
+            gfinish_opts = get_cascading_options(df_fin_sqft_base, "Grade Finish", fin_active_filters, "fin_f_gfinish")
             sel_gfinish = st.multiselect("Grade Finish", options=gfinish_opts, key="fin_f_gfinish", placeholder="Pilih Grade Finish...")
 
-        ff5, ff6, ff7, _ = st.columns(4)
+        ff5, ff6, ff_sqft = st.columns([1.0, 1.0, 2.0])
         with ff5:
-            jenis_opts = get_cascading_options(df_fin, "Jenis", fin_active_filters, "fin_f_jenis")
-            sel_jenis_fin = st.multiselect("Jenis", options=jenis_opts, key="fin_f_jenis", placeholder="Pilih Jenis...")
-        with ff6:
-            gpickle_opts = get_cascading_options(df_fin, "Grade Pickle", fin_active_filters, "fin_f_gpickle")
+            gpickle_opts = get_cascading_options(df_fin_sqft_base, "Grade Pickle", fin_active_filters, "fin_f_gpickle")
             sel_gpickle = st.multiselect("Grade Pickle", options=gpickle_opts, key="fin_f_gpickle", placeholder="Pilih Grade Pickle...")
-        with ff7:
-            status_opts = get_cascading_options(df_fin, "Status", fin_active_filters, "fin_f_status")
+        with ff6:
+            status_opts = get_cascading_options(df_fin_sqft_base, "Status", fin_active_filters, "fin_f_status")
             sel_status_fin = st.multiselect("Status", options=status_opts, key="fin_f_status", placeholder="Pilih Status...")
+        with ff_sqft:
+            sel_sqft_range = st.slider(
+                "Rentang Sqft (Min – Max)",
+                min_value=sqft_min_global,
+                max_value=sqft_max_global,
+                step=1,
+                key="fin_f_sqft_range"
+            )
 
-    df_fin_filtered = df_fin.copy()
+    df_fin_filtered = df_fin[
+        (df_fin["Sqft"] >= sel_sqft_range[0]) &
+        (df_fin["Sqft"] <= sel_sqft_range[1])
+    ].copy()
     if sel_partai:
         df_fin_filtered = df_fin_filtered[df_fin_filtered["Partai"].isin(sel_partai)]
     if sel_artikel_fin:
@@ -1761,8 +1798,6 @@ elif menu_pilihan == "Analisa Hasil Finish":
         df_fin_filtered = df_fin_filtered[df_fin_filtered["Origin"].isin(sel_origin_fin)]
     if sel_gfinish:
         df_fin_filtered = df_fin_filtered[df_fin_filtered["Grade Finish"].isin(sel_gfinish)]
-    if sel_jenis_fin:
-        df_fin_filtered = df_fin_filtered[df_fin_filtered["Jenis"].isin(sel_jenis_fin)]
     if sel_gpickle:
         df_fin_filtered = df_fin_filtered[df_fin_filtered["Grade Pickle"].isin(sel_gpickle)]
     if sel_status_fin:
