@@ -1792,7 +1792,7 @@ elif menu_pilihan == "Analisa Hasil Finish":
         .tolist()
     )
 
-    def render_finish_line_section(judul_grafik, metrik_cols, color_map):
+    def render_finish_line_section(judul_grafik, metrik_cols, color_map, chart_key):
         st.subheader(judul_grafik)
         agg_df = (
             df_fin_filtered.groupby("Partai", as_index=False)[metrik_cols]
@@ -1823,34 +1823,78 @@ elif menu_pilihan == "Analisa Hasil Finish":
                     unsafe_allow_html=True
                 )
 
-        # --- GRAFIK GARIS LEBAR PENUH DENGAN UNIFIED HOVER ---
+        # --- FILTER KOMBINASI METRIK KHUSUS GRAFIK (UNTUK GRAFIK MULTI-GARIS) ---
+        if len(metrik_cols) > 1:
+            selected_metriks = st.multiselect(
+                "Tampilkan Garis Metrik pada Grafik:",
+                options=metrik_cols,
+                default=metrik_cols,
+                key=f"chart_metric_filter_{chart_key}",
+                placeholder="Pilih metrik yang ingin ditampilkan..."
+            )
+            if not selected_metriks:
+                st.info("Pilih minimal satu metrik pada filter di atas untuk menampilkan grafik.")
+                st.divider()
+                return
+        else:
+            selected_metriks = metrik_cols
+
+        # --- GRAFIK GARIS LEBAR PENUH DENGAN UNIFIED HOVER & DATA LABEL KONDISIONAL (1-20 DATA) ---
         long_df = agg_df.melt(
             id_vars=["Partai"],
-            value_vars=metrik_cols,
+            value_vars=selected_metriks,
             var_name="Kategori",
             value_name="Persen"
         ).dropna(subset=["Persen"])
 
         if not long_df.empty:
-            max_y = max(10.0, float(long_df["Persen"].max()) * 1.15)
+            jumlah_partai_tampil = long_df["Partai"].nunique()
+            tampilkan_data_label = (1 <= jumlah_partai_tampil <= 20)
 
-            fig = px.line(
-                long_df,
-                x="Partai",
-                y="Persen",
-                color="Kategori",
-                markers=True,
-                color_discrete_map=color_map,
-                category_orders={"Partai": partai_order, "Kategori": metrik_cols},
-                height=440
-            )
-            fig.update_traces(
-                mode="lines+markers",
-                line=dict(width=2.5),
-                marker=dict(size=7),
-                connectgaps=True,
-                hovertemplate="%{y:.2f}%<extra>%{fullData.name}</extra>"
-            )
+            max_val = float(long_df["Persen"].max())
+            max_y = max(5.0, max_val * (1.22 if tampilkan_data_label else 1.15))
+
+            if tampilkan_data_label:
+                long_df["Label_Persen"] = long_df["Persen"].apply(lambda v: f"{v:.1f}%")
+                fig = px.line(
+                    long_df,
+                    x="Partai",
+                    y="Persen",
+                    color="Kategori",
+                    text="Label_Persen",
+                    markers=True,
+                    color_discrete_map=color_map,
+                    category_orders={"Partai": partai_order, "Kategori": selected_metriks},
+                    height=440
+                )
+                fig.update_traces(
+                    mode="lines+markers+text",
+                    line=dict(width=2.5),
+                    marker=dict(size=7),
+                    textposition="top center",
+                    textfont=dict(size=10, color=COLOR_NAVY),
+                    connectgaps=True,
+                    hovertemplate="%{y:.2f}%<extra>%{fullData.name}</extra>"
+                )
+            else:
+                fig = px.line(
+                    long_df,
+                    x="Partai",
+                    y="Persen",
+                    color="Kategori",
+                    markers=True,
+                    color_discrete_map=color_map,
+                    category_orders={"Partai": partai_order, "Kategori": selected_metriks},
+                    height=440
+                )
+                fig.update_traces(
+                    mode="lines+markers",
+                    line=dict(width=2.5),
+                    marker=dict(size=7),
+                    connectgaps=True,
+                    hovertemplate="%{y:.2f}%<extra>%{fullData.name}</extra>"
+                )
+
             fig.update_layout(
                 margin=dict(t=40, b=45, l=15, r=15),
                 hovermode="x unified",
@@ -1862,8 +1906,7 @@ elif menu_pilihan == "Analisa Hasil Finish":
                 xaxis_title="Nomor Partai (Lot)",
                 xaxis=dict(
                     type="category",
-                    tickangle=-45,
-                    hoverformat="%{x}"
+                    tickangle=-45
                 ),
                 yaxis_title="Persentase (%)",
                 yaxis_ticksuffix="%",
@@ -1886,7 +1929,8 @@ elif menu_pilihan == "Analisa Hasil Finish":
             "%Upgrade": COLOR_MINT,
             "%Downgrade": COLOR_AMBER,
             "%Akumulasi Outgrade": COLOR_CORAL,
-        }
+        },
+        chart_key="grade"
     )
 
     # --- GRAFIK 2: %Susut ---
@@ -1895,7 +1939,8 @@ elif menu_pilihan == "Analisa Hasil Finish":
         ["%Susut"],
         {
             "%Susut": COLOR_TEAL,
-        }
+        },
+        chart_key="susut"
     )
 
     # --- GRAFIK 3: S1%, S2%, S3% ---
@@ -1906,7 +1951,8 @@ elif menu_pilihan == "Analisa Hasil Finish":
             "S1%": COLOR_NAVY,
             "S2%": COLOR_TEAL,
             "S3%": COLOR_MINT,
-        }
+        },
+        chart_key="size"
     )
 
     # --- GRAFIK 4: Tebal%, Tipis%, Tebal Punggung% ---
@@ -1917,7 +1963,8 @@ elif menu_pilihan == "Analisa Hasil Finish":
             "Tebal%": COLOR_NAVY,
             "Tipis%": COLOR_TEAL,
             "Tebal Punggung%": COLOR_AMBER,
-        }
+        },
+        chart_key="ketebalan"
     )
 
     # --- GRAFIK 5: Standar%, Lighter%, Darker%, WTO Muda%, WTO Tua% ---
@@ -1930,7 +1977,8 @@ elif menu_pilihan == "Analisa Hasil Finish":
             "Darker%": COLOR_TEAL,
             "WTO Muda%": COLOR_AMBER,
             "WTO Tua%": COLOR_CORAL,
-        }
+        },
+        chart_key="warna"
     )
 
     # --- GRAFIK 6: R% ---
@@ -1939,7 +1987,8 @@ elif menu_pilihan == "Analisa Hasil Finish":
         ["R%"],
         {
             "R%": COLOR_CORAL,
-        }
+        },
+        chart_key="reject"
     )
 
     # --- GRAFIK 7: RPK%, RPS%, Rapuh% ---
@@ -1950,7 +1999,8 @@ elif menu_pilihan == "Analisa Hasil Finish":
             "RPK%": COLOR_NAVY,
             "RPS%": COLOR_TEAL,
             "Rapuh%": COLOR_CORAL,
-        }
+        },
+        chart_key="reject_fisik"
     )
 
     with st.expander("📋 Lihat Tabel Detail Data Hasil Finish"):
