@@ -20,7 +20,7 @@ COLOR_AMBER = "#D97706"
 COLOR_CORAL = "#C0392B"
 
 # --- STATE NAVIGASI SIDEBAR ---
-MENU_OPTIONS = ["WIP Produksi", "Hasil Produksi", "Analisa Hasil Finish"]
+MENU_OPTIONS = ["WIP Produksi", "Status Drum", "Hasil Produksi", "Analisa Hasil Finish"]
 if "menu_pilihan" not in st.session_state or st.session_state.menu_pilihan not in MENU_OPTIONS:
     st.session_state.menu_pilihan = "WIP Produksi"
 
@@ -1442,9 +1442,16 @@ if menu_pilihan == "WIP Produksi":
 
     st.divider()
 
-    # --- 4. STATUS DRUM (BOARD LAPANGAN REAL-TIME DARI SHEET 'Isi Drum') ---
-    st.subheader("🛢️ 4. Status Drum")
-    st.caption("Informasi real-time isi drum di lapangan (Sheet: Isi Drum) — Merah: Kosong • Oranye: Dalam Perbaikan.")
+    with st.expander("📋 Lihat Tabel Detail Data WIP"):
+        st.dataframe(df_filtered, use_container_width=True)
+
+
+# ==============================================================================
+# HALAMAN 2: STATUS DRUM (BOARD LAPANGAN REAL-TIME DARI SHEET 'Isi Drum')
+# ==============================================================================
+elif menu_pilihan == "Status Drum":
+    render_header("STATUS DRUM")
+    st.caption("Informasi real-time isi drum di lapangan (Sheet: Isi Drum) — Hijau/Navy: Terisi • Merah: Kosong • Oranye: Dalam Perbaikan.")
 
     try:
         drum_status_records = load_data_status_drum()
@@ -1455,14 +1462,9 @@ if menu_pilihan == "WIP Produksi":
     except Exception as e:
         st.error(f"Gagal membaca data Status Drum dari Google Sheets: {e}")
 
-    st.divider()
-
-    with st.expander("📋 Lihat Tabel Detail Data WIP"):
-        st.dataframe(df_filtered, use_container_width=True)
-
 
 # ==============================================================================
-# HALAMAN 2: HASIL PRODUKSI (SHEET 'Retanning')
+# HALAMAN 3: HASIL PRODUKSI (SHEET 'Retanning')
 # ==============================================================================
 elif menu_pilihan == "Hasil Produksi":
     render_header("DASHBOARD HASIL PRODUKSI RETANNING")
@@ -1979,7 +1981,7 @@ elif menu_pilihan == "Hasil Produksi":
 
 
 # ==============================================================================
-# HALAMAN 3: ANALISA HASIL FINISH (SHEET 'MASTER DATA')
+# HALAMAN 4: ANALISA HASIL FINISH (SHEET 'MASTER DATA')
 # ==============================================================================
 elif menu_pilihan == "Analisa Hasil Finish":
     render_header("ANALISA HASIL FINISH")
