@@ -632,6 +632,16 @@ def render_status_drum_board(records):
 
     css = """
     <style>
+    @keyframes live-pulse {
+        0%, 100% {
+            opacity: 1;
+            transform: scale(1);
+        }
+        50% {
+            opacity: 0.2;
+            transform: scale(0.85);
+        }
+    }
     .ind-summary-bar {
         display: flex;
         flex-wrap: wrap;
@@ -659,6 +669,7 @@ def render_status_drum_board(records):
         border-radius: 50%;
         display: inline-block;
         flex-shrink: 0;
+        animation: live-pulse 1.5s ease-in-out infinite;
     }
     .ind-zone-box {
         background: #f1f5f9;
