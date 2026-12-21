@@ -198,6 +198,11 @@ SHEET_ID_WIP = "1vdi-eF27WHpqUUTIJOvShgQAEPssuAG87pCaOnnQ31Y"
 GID_WIP = "0"
 url_wip = f"https://docs.google.com/spreadsheets/d/{SHEET_ID_WIP}/export?format=csv&gid={GID_WIP}"
 
+SHEET_ID_DRUM_STATUS = "1Rkn12DAZyyKTqMWp8fofwkMucggzbPwJtM1cQT-kkYQ"
+GID_DRUM_STATUS = "200942384"  # Sheet 'Isi Drum'
+url_drum_status_csv = f"https://docs.google.com/spreadsheets/d/{SHEET_ID_DRUM_STATUS}/export?format=csv&gid={GID_DRUM_STATUS}"
+url_drum_status_gviz = f"https://docs.google.com/spreadsheets/d/{SHEET_ID_DRUM_STATUS}/gviz/tq?tqx=out:csv&sheet=Isi%20Drum"
+
 SHEET_ID_HASIL = "12GAm9i3e0cKmBkQAWo4BtFIdQMbCFrftQNU-nllRMec"
 GID_HASIL = "0"  # Tab 'Retanning'
 url_hasil = f"https://docs.google.com/spreadsheets/d/{SHEET_ID_HASIL}/export?format=csv&gid={GID_HASIL}"
@@ -552,6 +557,279 @@ def render_drum_util_card(lokasi_nama, persen_val, avg_bulanan, target_bulanan, 
         </div>
     </div>
     """
+
+@st.cache_data(ttl=60)
+def load_data_status_drum():
+    df_raw = None
+    last_err = None
+    for url in [url_drum_status_csv, url_drum_status_gviz]:
+        try:
+            temp = pd.read_csv(url, header=None, dtype=str)
+            if temp is not None and len(temp) >= 2 and not any("<!DOCTYPE html>" in str(c) or "<html" in str(c) for c in temp.iloc[0]):
+                df_raw = temp
+                break
+        except Exception as e:
+            last_err = e
+
+    if df_raw is None:
+        if last_err is not None:
+            raise last_err
+        return []
+
+    records = []
+    headers = df_raw.iloc[0].tolist()
+    values = df_raw.iloc[1].tolist()
+
+    for name_raw, val_raw in zip(headers, values):
+        drum_name = "" if pd.isna(name_raw) else str(name_raw).strip()
+        if not drum_name or drum_name.lower() == "nan":
+            continue
+        isi_val = "" if pd.isna(val_raw) else str(val_raw).strip()
+        if isi_val.lower() in ["nan", "none", "<na>"]:
+            isi_val = ""
+
+        name_upper = drum_name.upper()
+        if "PUTIH" in name_upper:
+            lokasi = "Gedung A"
+        elif "HUNI" in name_upper:
+            lokasi = "Huni"
+        elif "WARNA" in name_upper:
+            lokasi = "Gedung C"
+        else:
+            lokasi = "Lainnya"
+
+        val_upper = isi_val.upper()
+        if not isi_val or val_upper == "KOSONG" or val_upper == "-":
+            status = "KOSONG"
+            display_val = "KOSONG"
+        elif "PERBAIKAN" in val_upper or "MAINTENANCE" in val_upper or "RUSAK" in val_upper:
+            status = "PERBAIKAN"
+            display_val = isi_val.upper()
+        else:
+            status = "ISI"
+            display_val = isi_val
+
+        records.append({
+            "drum": drum_name,
+            "lokasi": lokasi,
+            "isi": display_val,
+            "status": status
+        })
+
+    return records
+
+def render_status_drum_board(records):
+    total_drum = len(records)
+    jml_isi = sum(1 for r in records if r["status"] == "ISI")
+    jml_kosong = sum(1 for r in records if r["status"] == "KOSONG")
+    jml_perbaikan = sum(1 for r in records if r["status"] == "PERBAIKAN")
+
+    css = """
+    <style>
+    .ind-summary-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+    .ind-summary-pill {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px;
+        border-radius: 6px;
+        font-family: 'Segoe UI', Tahoma, sans-serif;
+        font-size: 12.5px;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+        border: 1.5px solid #cbd5e1;
+        background: #ffffff;
+        color: #1e293b;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+    .ind-dot {
+        width: 11px;
+        height: 11px;
+        border-radius: 50%;
+        display: inline-block;
+        flex-shrink: 0;
+    }
+    .ind-zone-box {
+        background: #f1f5f9;
+        border: 2px solid #334155;
+        border-radius: 10px;
+        padding: 12px 14px 14px 14px;
+        margin-bottom: 14px;
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.6), 0 2px 6px rgba(15, 23, 42, 0.08);
+    }
+    .ind-zone-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 2px solid #cbd5e1;
+        padding-bottom: 7px;
+        margin-bottom: 12px;
+        font-family: 'Segoe UI', Tahoma, sans-serif;
+    }
+    .ind-zone-title {
+        font-size: 14.5px;
+        font-weight: 800;
+        color: #0f172a;
+        letter-spacing: 0.8px;
+        text-transform: uppercase;
+    }
+    .ind-zone-sub {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: #475569;
+        background: #e2e8f0;
+        padding: 2px 9px;
+        border-radius: 4px;
+        letter-spacing: 0.3px;
+    }
+    .ind-drum-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: 10px;
+    }
+    .ind-card {
+        border-radius: 7px;
+        overflow: hidden;
+        font-family: 'Segoe UI', Tahoma, sans-serif;
+        border: 2px solid;
+        box-shadow: 0 2px 4px rgba(15, 23, 42, 0.10);
+        display: flex;
+        flex-direction: column;
+        background: #ffffff;
+    }
+    .ind-card-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 5px 9px;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.4px;
+        color: #ffffff;
+    }
+    .ind-card-body {
+        padding: 12px 8px 10px 8px;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        min-height: 62px;
+    }
+    .ind-partai {
+        font-size: 14px;
+        font-weight: 800;
+        letter-spacing: 0.3px;
+        line-height: 1.25;
+        word-break: break-word;
+    }
+    .ind-badge {
+        margin-top: 6px;
+        font-size: 9.5px;
+        font-weight: 800;
+        letter-spacing: 0.7px;
+        padding: 2px 7px;
+        border-radius: 3px;
+        text-transform: uppercase;
+    }
+    /* STATUS: TERISI */
+    .ind-isi { border-color: #123458; }
+    .ind-isi .ind-card-head { background: #123458; }
+    .ind-isi .ind-card-body { background: #f8fafc; }
+    .ind-isi .ind-partai { color: #0f172a; }
+    .ind-isi .ind-badge { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    /* STATUS: KOSONG (MERAH) */
+    .ind-kosong { border-color: #dc2626; }
+    .ind-kosong .ind-card-head { background: #b91c1c; }
+    .ind-kosong .ind-card-body { background: #fef2f2; }
+    .ind-kosong .ind-partai { color: #991b1b; }
+    .ind-kosong .ind-badge { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    /* STATUS: DALAM PERBAIKAN (ORANYE) */
+    .ind-perbaikan { border-color: #ea580c; }
+    .ind-perbaikan .ind-card-head { background: #c2410c; }
+    .ind-perbaikan .ind-card-body { background: #fff7ed; }
+    .ind-perbaikan .ind-partai { color: #9a3412; font-size: 12.5px; }
+    .ind-perbaikan .ind-badge { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
+    </style>
+    """
+
+    summary_html = f"""
+    <div class="ind-summary-bar">
+        <div class="ind-summary-pill" style="border-left: 5px solid #123458;">
+            TOTAL DRUM: <span style="font-size:15px; color:#123458;">{total_drum}</span>
+        </div>
+        <div class="ind-summary-pill" style="border-left: 5px solid #16a34a;">
+            <span class="ind-dot" style="background:#16a34a;"></span>
+            TERISI: <span style="font-size:15px; color:#166534;">{jml_isi}</span>
+        </div>
+        <div class="ind-summary-pill" style="border-left: 5px solid #dc2626;">
+            <span class="ind-dot" style="background:#dc2626;"></span>
+            KOSONG: <span style="font-size:15px; color:#b91c1c;">{jml_kosong}</span>
+        </div>
+        <div class="ind-summary-pill" style="border-left: 5px solid #ea580c;">
+            <span class="ind-dot" style="background:#ea580c;"></span>
+            PERBAIKAN: <span style="font-size:15px; color:#c2410c;">{jml_perbaikan}</span>
+        </div>
+    </div>
+    """
+
+    zonas = [
+        ("Gedung A", "DRUM PUTIH (D. Putih 1 – 11)"),
+        ("Huni", "DRUM HUNI (D. Huni 1 – 5)"),
+        ("Gedung C", "DRUM WARNA (D. Warna 1 – 9)"),
+    ]
+
+    zones_html = ""
+    for lok_key, lok_label in zonas:
+        items = [r for r in records if r["lokasi"] == lok_key]
+        if not items:
+            continue
+        isi_count = sum(1 for r in items if r["status"] == "ISI")
+        cards_html = ""
+        for item in items:
+            st_key = item["status"]
+            if st_key == "ISI":
+                cls = "ind-isi"
+                dot_color = "#22c55e"
+                badge_text = "PROSES / ISI"
+            elif st_key == "KOSONG":
+                cls = "ind-kosong"
+                dot_color = "#fca5a5"
+                badge_text = "STANDBY"
+            else:
+                cls = "ind-perbaikan"
+                dot_color = "#fdba74"
+                badge_text = "MAINTENANCE"
+
+            cards_html += (
+                f'<div class="ind-card {cls}">'
+                f'  <div class="ind-card-head">'
+                f'    <span>{html.escape(item["drum"])}</span>'
+                f'    <span class="ind-dot" style="background:{dot_color};"></span>'
+                f'  </div>'
+                f'  <div class="ind-card-body">'
+                f'    <div class="ind-partai">{html.escape(item["isi"])}</div>'
+                f'    <div class="ind-badge">{badge_text}</div>'
+                f'  </div>'
+                f'</div>'
+            )
+
+        zones_html += (
+            f'<div class="ind-zone-box">'
+            f'  <div class="ind-zone-header">'
+            f'    <span class="ind-zone-title">🏭 {lok_key} &nbsp;•&nbsp; {lok_label}</span>'
+            f'    <span class="ind-zone-sub">Terisi {isi_count} / {len(items)} Drum</span>'
+            f'  </div>'
+            f'  <div class="ind-drum-grid">{cards_html}</div>'
+            f'</div>'
+        )
+
+    st.markdown(css + summary_html + zones_html, unsafe_allow_html=True)
 
 @st.cache_data(ttl=60)
 def load_data_wip():
@@ -1161,6 +1439,21 @@ if menu_pilihan == "WIP Produksi":
             st.markdown(full_html, unsafe_allow_html=True)
     else:
         st.info("Tidak ada data jadwal Drum Retanning pada filter yang dipilih.")
+
+    st.divider()
+
+    # --- 4. STATUS DRUM (BOARD LAPANGAN REAL-TIME DARI SHEET 'Isi Drum') ---
+    st.subheader("🛢️ 4. Status Drum")
+    st.caption("Informasi real-time isi drum di lapangan (Sheet: Isi Drum) — Merah: Kosong • Oranye: Dalam Perbaikan.")
+
+    try:
+        drum_status_records = load_data_status_drum()
+        if drum_status_records:
+            render_status_drum_board(drum_status_records)
+        else:
+            st.warning("⚠️ Data Status Drum belum terbaca. Pastikan akses Google Sheets diatur ke **Anyone with the link (Viewer)**.")
+    except Exception as e:
+        st.error(f"Gagal membaca data Status Drum dari Google Sheets: {e}")
 
     st.divider()
 
