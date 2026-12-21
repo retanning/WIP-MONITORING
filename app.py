@@ -658,8 +658,8 @@ def render_status_drum_board(records):
         background: #f1f5f9;
         border: 2px solid #334155;
         border-radius: 10px;
-        padding: 12px 14px 14px 14px;
-        margin-bottom: 14px;
+        padding: 12px 14px 16px 14px;
+        margin-bottom: 16px;
         box-shadow: inset 0 1px 0 rgba(255,255,255,0.6), 0 2px 6px rgba(15, 23, 42, 0.08);
     }
     .ind-zone-header {
@@ -668,7 +668,7 @@ def render_status_drum_board(records):
         align-items: center;
         border-bottom: 2px solid #cbd5e1;
         padding-bottom: 7px;
-        margin-bottom: 12px;
+        margin-bottom: 14px;
         font-family: 'Segoe UI', Tahoma, sans-serif;
     }
     .ind-zone-title {
@@ -689,74 +689,134 @@ def render_status_drum_board(records):
     }
     .ind-drum-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-        gap: 10px;
+        grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+        gap: 12px;
     }
-    .ind-card {
-        border-radius: 7px;
-        overflow: hidden;
-        font-family: 'Segoe UI', Tahoma, sans-serif;
+    .drum-unit-card {
+        background: #ffffff;
         border: 2px solid;
-        box-shadow: 0 2px 4px rgba(15, 23, 42, 0.10);
+        border-radius: 10px;
+        padding: 8px 10px 10px 10px;
+        text-align: center;
+        font-family: 'Segoe UI', Tahoma, sans-serif;
+        box-shadow: 0 2px 5px rgba(15, 23, 42, 0.10);
         display: flex;
         flex-direction: column;
-        background: #ffffff;
+        align-items: center;
     }
-    .ind-card-head {
+    .drum-unit-card.status-isi {
+        border-color: #16a34a;
+        background: #f8fafc;
+    }
+    .drum-unit-card.status-red {
+        border-color: #dc2626;
+        background: #fef2f2;
+    }
+    .drum-unit-title {
+        width: 100%;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 5px 9px;
         font-size: 12px;
         font-weight: 800;
-        letter-spacing: 0.4px;
-        color: #ffffff;
-    }
-    .ind-card-body {
-        padding: 12px 8px 10px 8px;
-        text-align: center;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        align-items: center;
-        min-height: 62px;
-    }
-    .ind-partai {
-        font-size: 14px;
-        font-weight: 800;
         letter-spacing: 0.3px;
-        line-height: 1.25;
-        word-break: break-word;
+        margin-bottom: 4px;
+        padding-bottom: 4px;
+        border-bottom: 1px dashed #cbd5e1;
     }
-    .ind-badge {
-        margin-top: 6px;
+    .drum-unit-card.status-isi .drum-unit-title { color: #123458; }
+    .drum-unit-card.status-red .drum-unit-title { color: #991b1b; border-bottom-color: #fecaca; }
+    .drum-svg-wrap {
+        width: 100%;
+        max-width: 170px;
+        margin: 2px auto;
+    }
+    .drum-unit-partai {
+        font-size: 13px;
+        font-weight: 800;
+        line-height: 1.25;
+        margin-top: 2px;
+        word-break: break-word;
+        min-height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .drum-unit-card.status-isi .drum-unit-partai { color: #0f172a; }
+    .drum-unit-card.status-red .drum-unit-partai { color: #991b1b; }
+    .drum-unit-badge {
+        margin-top: 4px;
         font-size: 9.5px;
         font-weight: 800;
-        letter-spacing: 0.7px;
-        padding: 2px 7px;
-        border-radius: 3px;
+        letter-spacing: 0.6px;
+        padding: 2px 8px;
+        border-radius: 4px;
         text-transform: uppercase;
     }
-    /* STATUS: TERISI */
-    .ind-isi { border-color: #123458; }
-    .ind-isi .ind-card-head { background: #123458; }
-    .ind-isi .ind-card-body { background: #f8fafc; }
-    .ind-isi .ind-partai { color: #0f172a; }
-    .ind-isi .ind-badge { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
-    /* STATUS: KOSONG (MERAH) */
-    .ind-kosong { border-color: #dc2626; }
-    .ind-kosong .ind-card-head { background: #b91c1c; }
-    .ind-kosong .ind-card-body { background: #fef2f2; }
-    .ind-kosong .ind-partai { color: #991b1b; }
-    .ind-kosong .ind-badge { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
-    /* STATUS: DALAM PERBAIKAN (ORANYE) */
-    .ind-perbaikan { border-color: #ea580c; }
-    .ind-perbaikan .ind-card-head { background: #c2410c; }
-    .ind-perbaikan .ind-card-body { background: #fff7ed; }
-    .ind-perbaikan .ind-partai { color: #9a3412; font-size: 12.5px; }
-    .ind-perbaikan .ind-badge { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
+    .drum-unit-card.status-isi .drum-unit-badge {
+        background: #dcfce7;
+        color: #166534;
+        border: 1px solid #86efac;
+    }
+    .drum-unit-card.status-red .drum-unit-badge {
+        background: #fee2e2;
+        color: #991b1b;
+        border: 1px solid #fca5a5;
+    }
     </style>
     """
+
+    def make_drum_svg(is_active):
+        if is_active:
+            body_fill = "#1f6f50"
+            body_highlight = "#34a075"
+            body_shadow = "#123458"
+            hoop_color = "#123458"
+            frame_color = "#334155"
+            door_fill = "#dcfce7"
+            door_stroke = "#123458"
+        else:
+            body_fill = "#dc2626"
+            body_highlight = "#ef4444"
+            body_shadow = "#991b1b"
+            hoop_color = "#7f1d1d"
+            frame_color = "#450a0a"
+            door_fill = "#fee2e2"
+            door_stroke = "#7f1d1d"
+
+        return (
+            f'<svg viewBox="0 0 180 96" xmlns="http://www.w3.org/2000/svg" class="drum-svg-wrap">'
+            # Kaki penopang kiri & kanan
+            f'  <polygon points="14,48 28,48 34,88 8,88" fill="{frame_color}" rx="2"/>'
+            f'  <polygon points="152,48 166,48 172,88 146,88" fill="{frame_color}" rx="2"/>'
+            f'  <rect x="4" y="86" width="34" height="5" rx="2" fill="{frame_color}"/>'
+            f'  <rect x="142" y="86" width="34" height="5" rx="2" fill="{frame_color}"/>'
+            # Poros tengah (axle) kiri & kanan
+            f'  <rect x="12" y="39" width="22" height="10" rx="2" fill="#475569"/>'
+            f'  <rect x="146" y="39" width="22" height="10" rx="2" fill="#475569"/>'
+            # Bodi silinder drum horizontal
+            f'  <rect x="30" y="12" width="120" height="64" rx="14" fill="{body_fill}" stroke="{hoop_color}" stroke-width="2.5"/>'
+            # Efek lengkung atas (highlight) & bawah (shadow)
+            f'  <rect x="34" y="16" width="112" height="13" rx="6" fill="{body_highlight}" opacity="0.55"/>'
+            f'  <rect x="34" y="59" width="112" height="13" rx="6" fill="{body_shadow}" opacity="0.45"/>'
+            # Garis bilah kayu (staves) horizontal
+            f'  <line x1="31" y1="30" x2="149" y2="30" stroke="{body_shadow}" stroke-width="1" opacity="0.45"/>'
+            f'  <line x1="31" y1="44" x2="149" y2="44" stroke="{body_shadow}" stroke-width="1" opacity="0.45"/>'
+            f'  <line x1="31" y1="58" x2="149" y2="58" stroke="{body_shadow}" stroke-width="1" opacity="0.45"/>'
+            # Sabuk / ring besi (hoops)
+            f'  <rect x="44" y="11" width="6" height="66" rx="1.5" fill="{hoop_color}"/>'
+            f'  <rect x="66" y="11" width="5" height="66" rx="1.5" fill="{hoop_color}"/>'
+            f'  <rect x="109" y="11" width="5" height="66" rx="1.5" fill="{hoop_color}"/>'
+            f'  <rect x="130" y="11" width="6" height="66" rx="1.5" fill="{hoop_color}"/>'
+            # Pintu depan drum (loading hatch)
+            f'  <rect x="75" y="29" width="30" height="30" rx="5" fill="{door_fill}" stroke="{door_stroke}" stroke-width="2.5"/>'
+            f'  <line x1="75" y1="44" x2="105" y2="44" stroke="{door_stroke}" stroke-width="1.5"/>'
+            f'  <circle cx="90" cy="36" r="2.2" fill="{door_stroke}"/>'
+            f'  <circle cx="90" cy="52" r="2.2" fill="{door_stroke}"/>'
+            # Saluran pembuangan kecil di bawah
+            f'  <rect x="62" y="88" width="56" height="3.5" rx="1.5" fill="#94a3b8"/>'
+            f'</svg>'
+        )
 
     summary_html = f"""
     <div class="ind-summary-bar">
@@ -771,9 +831,9 @@ def render_status_drum_board(records):
             <span class="ind-dot" style="background:#dc2626;"></span>
             KOSONG: <span style="font-size:15px; color:#b91c1c;">{jml_kosong}</span>
         </div>
-        <div class="ind-summary-pill" style="border-left: 5px solid #ea580c;">
-            <span class="ind-dot" style="background:#ea580c;"></span>
-            PERBAIKAN: <span style="font-size:15px; color:#c2410c;">{jml_perbaikan}</span>
+        <div class="ind-summary-pill" style="border-left: 5px solid #dc2626;">
+            <span class="ind-dot" style="background:#dc2626;"></span>
+            PERBAIKAN: <span style="font-size:15px; color:#b91c1c;">{jml_perbaikan}</span>
         </div>
     </div>
     """
@@ -794,28 +854,30 @@ def render_status_drum_board(records):
         for item in items:
             st_key = item["status"]
             if st_key == "ISI":
-                cls = "ind-isi"
-                dot_color = "#22c55e"
+                card_cls = "status-isi"
+                dot_color = "#16a34a"
                 badge_text = "PROSES / ISI"
+                is_active = True
             elif st_key == "KOSONG":
-                cls = "ind-kosong"
-                dot_color = "#fca5a5"
-                badge_text = "STANDBY"
+                card_cls = "status-red"
+                dot_color = "#dc2626"
+                badge_text = "KOSONG"
+                is_active = False
             else:
-                cls = "ind-perbaikan"
-                dot_color = "#fdba74"
-                badge_text = "MAINTENANCE"
+                card_cls = "status-red"
+                dot_color = "#dc2626"
+                badge_text = "PERBAIKAN"
+                is_active = False
 
             cards_html += (
-                f'<div class="ind-card {cls}">'
-                f'  <div class="ind-card-head">'
+                f'<div class="drum-unit-card {card_cls}">'
+                f'  <div class="drum-unit-title">'
                 f'    <span>{html.escape(item["drum"])}</span>'
-                f'    <span class="ind-dot" style="background:{dot_color};"></span>'
+                f'    <span class="ind-dot" style="background:{dot_color}; width:9px; height:9px;"></span>'
                 f'  </div>'
-                f'  <div class="ind-card-body">'
-                f'    <div class="ind-partai">{html.escape(item["isi"])}</div>'
-                f'    <div class="ind-badge">{badge_text}</div>'
-                f'  </div>'
+                f'  {make_drum_svg(is_active)}'
+                f'  <div class="drum-unit-partai">{html.escape(item["isi"])}</div>'
+                f'  <div class="drum-unit-badge">{badge_text}</div>'
                 f'</div>'
             )
 
@@ -1451,7 +1513,7 @@ if menu_pilihan == "WIP Produksi":
 # ==============================================================================
 elif menu_pilihan == "Status Drum":
     render_header("STATUS DRUM")
-    st.caption("Informasi real-time isi drum di lapangan (Sheet: Isi Drum) — Hijau/Navy: Terisi • Merah: Kosong • Oranye: Dalam Perbaikan.")
+    st.caption("Informasi real-time isi drum di lapangan (Sheet: Isi Drum) — Hijau: Terisi • Merah: Kosong / Perbaikan.")
 
     try:
         drum_status_records = load_data_status_drum()
