@@ -19,10 +19,10 @@ COLOR_CREAM = "#EDF7BD"
 COLOR_AMBER = "#D97706"
 COLOR_CORAL = "#C0392B"
 
-# --- STATE NAVIGASI SIDEBAR ---
-MENU_OPTIONS = ["WIP Produksi", "Status Drum", "Hasil Produksi", "Analisa Hasil Finish"]
+# --- STATE NAVIGASI SIDEBAR (STATUS DRUM PALING ATAS) ---
+MENU_OPTIONS = ["Status Drum", "WIP Produksi", "Hasil Produksi", "Analisa Hasil Finish"]
 if "menu_pilihan" not in st.session_state or st.session_state.menu_pilihan not in MENU_OPTIONS:
-    st.session_state.menu_pilihan = "WIP Produksi"
+    st.session_state.menu_pilihan = "Status Drum"
 
 # --- CSS GLOBAL (KONTEN UTAMA + SIDEBAR GAYA DARK ADMIN COMPACT) ---
 st.markdown(
@@ -168,7 +168,7 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-# --- RENDER SIDEBAR MENU NAVIGASI (HANYA TULISAN) ---
+# --- RENDER SIDEBAR MENU NAVIGASI ---
 with st.sidebar:
     st.markdown(
         "<div class='wp-sidebar-header'>RETANNING CONTROL</div>",
@@ -186,8 +186,12 @@ with st.sidebar:
             st.session_state.menu_pilihan = nama_menu
             st.rerun()
 
+    if st.button("🔄 Refresh Data Sekarang", key="btn_manual_refresh", use_container_width=True):
+        st.cache_data.clear()
+        st.rerun()
+
     st.markdown(
-        "<div class='wp-sidebar-footer'>Divisi Tannery<br>Monitoring Produksi Retanning</div>",
+        "<div class='wp-sidebar-footer'>Divisi Tannery<br>Monitoring Produksi Retanning<br>Auto-refresh: setiap 1 jam</div>",
         unsafe_allow_html=True
     )
 
@@ -469,9 +473,9 @@ def parse_indo_date(series, default_year=2026):
 
     return series.apply(convert_one)
 
-def render_header(judul_halaman):
+def render_header(judul_halaman, show_banner=True):
     img_path = "Animasi 3D Retanning.png"
-    if os.path.exists(img_path):
+    if show_banner and os.path.exists(img_path):
         with open(img_path, "rb") as f:
             img_base64 = base64.b64encode(f.read()).decode("utf-8")
         st.markdown(
@@ -558,7 +562,7 @@ def render_drum_util_card(lokasi_nama, persen_val, avg_bulanan, target_bulanan, 
     </div>
     """
 
-@st.cache_data(ttl=60)
+@st.cache_data(ttl=3600)
 def load_data_status_drum():
     df_raw = None
     last_err = None
@@ -978,7 +982,23 @@ def render_status_drum_board(records):
 
     st.markdown(css + summary_html + zones_html, unsafe_allow_html=True)
 
-@st.cache_data(ttl=60)
+@st.fragment(run_every="1h")
+def auto_status_drum_section():
+    waktu_update = pd.Timestamp.now(tz="Asia/Jakarta").strftime("%d %b %Y, %H:%M WIB")
+    st.caption(
+        f"Informasi real-time isi drum di lapangan (Sheet: Isi Drum) — Hijau: Terisi • Merah: Kosong • Oranye: Perbaikan  |  "
+        f"🔄 Auto-refresh setiap 1 jam (Update terakhir: {waktu_update})"
+    )
+    try:
+        drum_status_records = load_data_status_drum()
+        if drum_status_records:
+            render_status_drum_board(drum_status_records)
+        else:
+            st.warning("⚠️ Data Status Drum belum terbaca. Pastikan akses Google Sheets diatur ke **Anyone with the link (Viewer)**.")
+    except Exception as e:
+        st.error(f"Gagal membaca data Status Drum dari Google Sheets: {e}")
+
+@st.cache_data(ttl=3600)
 def load_data_wip():
     df = pd.read_csv(url_wip, dtype=str)
     if any("<!DOCTYPE html>" in str(col) or "<html" in str(col) for col in df.columns):
@@ -1013,7 +1033,7 @@ def load_data_wip():
 
     return df
 
-@st.cache_data(ttl=60)
+@st.cache_data(ttl=3600)
 def load_data_hasil():
     df = pd.read_csv(url_hasil, dtype=str)
     if any("<!DOCTYPE html>" in str(col) or "<html" in str(col) for col in df.columns):
@@ -1079,7 +1099,7 @@ def load_data_hasil():
 
     return df
 
-@st.cache_data(ttl=60)
+@st.cache_data(ttl=3600)
 def load_data_finish():
     df_raw = None
     last_err = None
@@ -1187,9 +1207,17 @@ def load_data_finish():
 
 
 # ==============================================================================
-# HALAMAN 1: WIP PRODUKSI
+# HALAMAN 1: STATUS DRUM (TANPA BANNER FOTO, AUTO-REFRESH 1 JAM)
 # ==============================================================================
-if menu_pilihan == "WIP Produksi":
+if menu_pilihan == "Status Drum":
+    render_header("STATUS DRUM", show_banner=False)
+    auto_status_drum_section()
+
+
+# ==============================================================================
+# HALAMAN 2: WIP PRODUKSI
+# ==============================================================================
+elif menu_pilihan == "WIP Produksi":
     render_header("DASHBOARD WIP RETANNING")
 
     try:
@@ -1591,23 +1619,6 @@ if menu_pilihan == "WIP Produksi":
 
     with st.expander("📋 Lihat Tabel Detail Data WIP"):
         st.dataframe(df_filtered, use_container_width=True)
-
-
-# ==============================================================================
-# HALAMAN 2: STATUS DRUM (BOARD LAPANGAN REAL-TIME DARI SHEET 'Isi Drum')
-# ==============================================================================
-elif menu_pilihan == "Status Drum":
-    render_header("STATUS DRUM")
-    st.caption("Informasi real-time isi drum di lapangan (Sheet: Isi Drum) — Hijau: Terisi • Merah: Kosong • Oranye: Perbaikan.")
-
-    try:
-        drum_status_records = load_data_status_drum()
-        if drum_status_records:
-            render_status_drum_board(drum_status_records)
-        else:
-            st.warning("⚠️ Data Status Drum belum terbaca. Pastikan akses Google Sheets diatur ke **Anyone with the link (Viewer)**.")
-    except Exception as e:
-        st.error(f"Gagal membaca data Status Drum dari Google Sheets: {e}")
 
 
 # ==============================================================================
